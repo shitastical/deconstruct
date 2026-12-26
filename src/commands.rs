@@ -929,12 +929,12 @@ pub fn cmd_decompile(ws_arg: &str, sym: &str, backend: &str, no_cache: bool, max
     }
     if matches!(backend, "auto" | "rizin") && which("rizin").is_some() {
         if let Some(ref bin) = native {
-            let cmd_str = format!("e asm.arch={};e asm.bits={};e cfg.bigendian={};aa;s {};pdc",
+            let cmd_str = format!("e scr.color=0;e asm.arch={};e asm.bits={};e cfg.bigendian={};s {};pd 40",
                 rizin_arch, rizin_bits, if rizin_endian == "big" { "true" } else { "false" }, sym);
-            if let Ok(res) = Command::new("rizin").args(["-q", "-c", &cmd_str]).arg(bin).output() {
+            if let Ok(res) = Command::new("rizin").args(["-q", "-n", "-c", &cmd_str]).arg(bin).output() {
                 let body = String::from_utf8_lossy(&res.stdout).trim().to_string();
-                if !body.is_empty() {
-                    emit(json_ok(vec![("symbol", json!(sym)), ("backend", json!("rizin")),
+                if body.lines().count() > 2 {
+                    emit(json_ok(vec![("symbol", json!(sym)), ("backend", json!("rizin_disasm")),
                         ("arch", json!(rizin_arch)), ("bits", json!(rizin_bits)), ("endian", json!(rizin_endian)),
                         ("cached", json!(false)), ("body", json!(body))]), Some(&ws), "decompile", max_bytes, 0, None);
                     return;
