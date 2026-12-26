@@ -29,7 +29,9 @@ project/
   src/<func>.c     # recovered byte-identical C functions
 ```
 
-## Install
+## Install (Linux, macOS, BSD, Windows)
+
+Rust 1.75+ is the only build requirement; the resulting binary has zero mandatory runtime dependencies.
 
 ```sh
 ./install.sh                 # builds + installs ~/.local/bin/deconstruct only
@@ -40,10 +42,13 @@ project/
 ./install.sh --gemini        # Gemini CLI
 ./install.sh --freebuff      # Freebuff
 ./install.sh --all-skills    # all of the above, explicitly
-./install.sh --with-tools    # optional: install specialist RE tools (apt/pip/npm)
+./install.sh --with-tools    # optional: install specialist RE tools via host package manager
+./install.sh --no-build      # install an already-built binary without rebuilding
 ```
 
-No CLI config or skill directory is touched unless you pass its flag. `deconstruct doctor [--install]` reports and optionally installs missing tools from `registry.toml`.
+Windows (PowerShell): `.\install.ps1`, `.\install.ps1 -WithTools -Claude`, `.\install.ps1 -CC -Claude -Codex -OpenCode -Gemini -Freebuff -AllSkills`.
+
+`install.sh` auto-detects apt, dnf, pacman, zypper, apk, xbps, nix, Homebrew (macOS), pkg (FreeBSD), pkgin, and pkg_add (NetBSD/OpenBSD); `install.ps1` uses winget, pip, and npm. `deconstruct doctor [--install]` reports and optionally installs missing tools from `registry.toml` with OS-specific hints. No CLI config or skill directory is touched unless you pass its flag.
 
 ## Proven quick work on a real game binary (CivilizationV.exe)
 
@@ -90,7 +95,8 @@ Reproduce with `python3 bench/run.py` (includes the CivilizationV.exe assertions
 ## Command reference
 
 `analyze <target> [--no-autopilot]` — the one-command entry point.
-`website <url>` — fetch HTML + linked JS/JSON/CSS/maps/wasm, index, contract.
+`website <url>` — fetch HTML + linked JS/JSON/CSS/maps/wasm, index, contract, and structured API reconstruction (`project/api_spec.json`: API calls with methods/paths, URLs, GraphQL ops, auth hints, streaming/SSE detection, evidence `file:line`).
+`difftest <ws> <addr> <c_file> [--args N]` — deterministic differential execution: emulates the original x86-32 function with Unicorn and compares EAX against a compiled x86-64 C candidate across randomized inputs.
 `probe <target>` — single-call metadata/strings without creating a workspace.
 `triage` / `unpack` / `index` / `query` / `slice` / `xref` / `decompile` / `diff` / `claim` / `status` — indexed inspection and evidence ledger.
 `funcs <ws>` / `autopilot <ws>` / `flags <ws> <file.c> <target_hex>` / `twins <ws>` / `objdiff <ws> <a> <sym_a> <b> <sym_b>` — deterministic decomp/recomp primitives.

@@ -1660,3 +1660,19 @@ name = "Valve VPK"
 magic = ["534641504d4954"]
 extensions = [".vpk"]
 platforms = ["Windows", "Linux"]
+[signature."uboot_uimage"]
+name = "U-Boot legacy uImage"
+magic = ["27051956"]
+extensions = [".uimg", ".uImage"]
+platforms = ["Linux kernel"]
+
+[signature."cpio_newc"]
+name = "CPIO newc (initramfs)"
+magic = ["303730373031"]
+extensions = [".cpio", ".initramfs"]
+platforms = ["Linux kernel"]
+
+[signature."intel_hex"]
+name = "Intel HEX"
+magic = ["3a"]
+extensions = [".hex", ".ihex", ".intelhex"]

@@ -112,6 +112,14 @@ enum Command {
         #[arg(long, default_value_t = 200)] max: usize,
         #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize,
     },
+    Difftest {
+        ws: String,
+        addr: String,
+        c_file: String,
+        #[arg(long, default_value_t = 2)] args: usize,
+        #[arg(long, default_value_t = 24)] samples: usize,
+        #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize,
+    },
     Portcheck { ws: String, #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize },
     Lift { ws: String, #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize },
     Flags {
@@ -247,6 +255,11 @@ fn main() {
         Command::Plan { ws, max_bytes } => extras::cmd_plan(&ws, max_bytes),
         Command::Autopilot { ws, compiler, flags, max, max_bytes } => {
             extras::cmd_autopilot(&ws, compiler.as_deref(), flags.as_deref(), max, max_bytes)
+        }
+        Command::Difftest { ws, addr, c_file, args, samples, max_bytes } => {
+            let a = u64::from_str_radix(addr.trim_start_matches("0x"), 16)
+                .unwrap_or_else(|_| addr.parse::<u64>().unwrap_or(0));
+            extras::cmd_difftest(&ws, a, &c_file, args, samples, max_bytes)
         }
         Command::Portcheck { ws, max_bytes } => extras::cmd_portcheck(&ws, max_bytes),
         Command::Lift { ws, max_bytes } => extras::cmd_lift(&ws, max_bytes),

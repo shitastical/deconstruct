@@ -467,6 +467,110 @@ pub fn extract_swf(data: &[u8], out_dir: &Path) -> Value {
         "tags": tag_counts.len(), "strings": strings.len(), "out_dir": out_dir.display().to_string()})
 }
 
+pub fn extract_uboot(data: &[u8], out_dir: &Path) -> usize {
+    if !data.starts_with(&[0x27, 0x05, 0x19, 0x56]) || data.len() < 64 { return 0; }
+    let be32 = |o: usize| -> u32 {
+        data.get(o..o+4).and_then(|s| s.try_into().ok()).map(u32::from_be_bytes).unwrap_or(0)
+    };
+    let (hdr_crc, ts, dsize, load, entry, dcrc, os, arch, itype, comp) = (
+        be32(4), be32(8), be32(12),
+        be32(16), be32(20), be32(24),
+        data.get(28).copied().unwrap_or(0), data.get(29).copied().unwrap_or(0),
+        data.get(30).copied().unwrap_or(0), data.get(31).copied().unwrap_or(0),
+    );
+    let name = String::from_utf8_lossy(data.get(32..64).unwrap_or(&[])).trim_end_matches('\0').to_string();
+    let _ = fs::create_dir_all(out_dir);
+    let hdr = json!({"format":"U-Boot legacy uImage","name":name,"timestamp":ts,
+        "data_size":dsize,"load_addr":format!("0x{:x}",load),"entry_addr":format!("0x{:x}",entry),
+        "os":os,"arch":arch,"image_type":itype,"compression":comp,
+        "header_crc":format!("0x{:08x}",hdr_crc),"data_crc":format!("0x{:08x}",dcrc)});
+    let _ = fs::write(out_dir.join("uimage_header.json"), serde_json::to_vec_pretty(&hdr).unwrap_or_default());
+    let end = 64usize.checked_add(dsize as usize).unwrap_or(data.len()).min(data.len());
+    if fs::write(out_dir.join("uimage_payload.bin"), &data[64..end]).is_ok() { 1 } else { 0 }
+}
+
+pub fn extract_cpio_newc(data: &[u8], out_dir: &Path) -> usize {
+    if !data.starts_with(b"070701") { return 0; }
+    let hex = |s: &[u8]| -> Option<u64> { u64::from_str_radix(std::str::from_utf8(s).ok()?, 16).ok() };
+    let mut p = 0usize;
+    let mut count = 0usize;
+    let _ = fs::create_dir_all(out_dir);
+    while p + 110 <= data.len() && &data[p..p+6] == b"070701" {
+        let fields: Vec<u64> = (0..13).filter_map(|i| {
+            let off = p + 6 + i * 8;
+            hex(data.get(off..off+8)?)
+        }).collect();
+        if fields.len() < 13 { break; }
+        let namesize = fields[11] as usize;
+        let filesize = fields[6] as usize;
+        let nstart = p + 110;
+        let nend = nstart.checked_add(namesize).unwrap_or(data.len());
+        if nend > data.len() { break; }
+        let name = String::from_utf8_lossy(&data[nstart..nend]).trim_end_matches('\0').to_string();
+        p = (nend + 3) & !3;
+        let fend = p.checked_add(filesize).unwrap_or(data.len()).min(data.len());
+        let clean = name.replace('\\', "/").trim_start_matches('/').replace("..", "__");
+        if clean != "TRAILER!!!" && !clean.is_empty() && filesize < 256 * 1024 * 1024 {
+            let dest = out_dir.join(&clean);
+            if inside(out_dir, &dest) {
+                if let Some(parent) = dest.parent() { let _ = fs::create_dir_all(parent); }
+                if fs::write(&dest, &data[p..fend]).is_ok() { count += 1; }
+            }
+        }
+        p = (fend + 3) & !3;
+    }
+    count
+}
+
+pub fn decode_ihex_srec(data: &[u8], out_dir: &Path) -> Option<usize> {
+    let text = std::str::from_utf8(data).ok()?;
+    let mut bytes: Vec<(u32, u8)> = Vec::new();
+    let mut base = 0u32;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with(':') {
+            let body = &l[1..];
+            if body.len() < 10 { continue; }
+            let h = |s: &str| u8::from_str_radix(s, 16).ok();
+            let count = h(&body[0..2])? as usize;
+            if body.len() < 10 + count * 2 { continue; }
+            let addr = u16::from_str_radix(&body[2..6], 16).ok()? as u32;
+            let rtype = h(&body[6..8])?;
+            if rtype == 2 { base = (h(&body[8..10])? as u32) << 4; continue; }
+            if rtype == 4 { base = (u16::from_str_radix(&body[8..12], 16).ok()? as u32) << 16; continue; }
+            if rtype == 0 {
+                for i in 0..count {
+                    if let Some(b) = h(&body[8 + i*2..10 + i*2]) { bytes.push((base + addr + i as u32, b)); }
+                }
+            }
+        } else if l.starts_with('S') && l.len() >= 10 {
+            let t = l.as_bytes().get(1).copied().unwrap_or(b'0');
+            if t == b'0' || t == b'1' || t == b'2' || t == b'3' {
+                let count = u8::from_str_radix(&l[2..4], 16).ok()? as usize;
+                let alen = match t { b'1' => 2, b'2' => 3, _ => 4 };
+                if l.len() < 4 + (alen + count - alen - 1) * 2 { continue; }
+                let addr = u32::from_str_radix(&l[4..4 + alen*2], 16).ok()?;
+                let dstart = 4 + alen * 2;
+                let dbytes = count.saturating_sub(alen + 1);
+                for i in 0..dbytes {
+                    if let Ok(b) = u8::from_str_radix(l.get(dstart + i*2..dstart + i*2 + 2)?, 16) {
+                        bytes.push((addr + i as u32, b));
+                    }
+                }
+            }
+        }
+    }
+    if bytes.is_empty() { return None; }
+    bytes.sort_by_key(|x| x.0);
+    let lo = bytes[0].0;
+    let hi = bytes.last().unwrap().0;
+    let mut out = vec![0xffu8; (hi - lo + 1) as usize];
+    for (a, b) in bytes { out[(a - lo) as usize] = b; }
+    let _ = fs::create_dir_all(out_dir);
+    let dest = out_dir.join("firmware_decoded.bin");
+    if fs::write(&dest, &out).is_ok() { Some(out.len()) } else { None }
+}
+
 pub fn run_tool(spec: &toml::Value, ws: &Path, target: &Path, out_dir: &Path) -> Option<Value> {
     let cmd = spec.get("cmd")?.as_array()?;
     let mut args: Vec<String> = Vec::new();

@@ -413,3 +413,15 @@ inspect_chain = ["upx", "7z", "binwalk", "unblob", "floss"]
 module = "modules/games.md"
 magic = ["47445043", "49574144", "50574144", "5041434b", "53415243", "59617a30", "556e6974794653", "465753", "435753", "5a5753"]
 inspect_chain = ["deconstruct unpack", "7z", "FModel", "WiiPy"]
+
+[tools.unicorn]
+kind = "python"
+purpose = "Multi-architecture CPU emulator for differential execution (difftest)"
+install_darwin = "pip install unicorn"
+install_linux = "pip install unicorn"
+install_windows = "pip install unicorn"
+
+[formats."firmware.image"]
+module = "modules/firmware.md"
+magic = ["27051956", "303730373031", "3a", "5330", "5331", "5332", "5333", "fed10203"]
+inspect_chain = ["binwalk", "unblob", "7z", "unsquashfs", "deconstruct unpack"]

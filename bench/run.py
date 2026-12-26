@@ -231,6 +231,14 @@ def build_fixtures(base: Path) -> dict[str, Path]:
     yaz0 = b"Yaz0" + struct.pack(">I", 3) + b"\x00" * 8 + bytes([0xe0]) + b"ABC"
     (base / "asset.yaz0").write_bytes(yaz0)
 
+    # Firmware: U-Boot uImage + Intel HEX
+    payload = b"\xde\xad\xbe\xef" * 8
+    uimg = struct.pack(">7I4B", 0x27051956, 0, 0, len(payload), 0x80000000, 0x80000000, 0,
+                       5, 2, 3, 0) + b"bench_image".ljust(32, b"\x00") + payload
+    (base / "firmware.uimg").write_bytes(uimg)
+    ihex_lines = [":04000000DEADBEEF2B", ":00000001FF"]
+    (base / "firmware.hex").write_text("\n".join(ihex_lines) + "\n", encoding="utf-8")
+
     # SWF Flash (FWS uncompressed + CWS zlib) with DoABC tag 82
     abc = b"flashGameApi=https://swf.test/api"
     swf_body = b"\x00" + struct.pack("<HH", 24, 1) + struct.pack("<H", (82 << 6) | len(abc)) + abc
@@ -244,7 +252,8 @@ def build_fixtures(base: Path) -> dict[str, Path]:
         "SLUS_000.67", "EBOOT.PBP", "default.xbe", "sm64.z64", "game.nes",
         "pyi_app.exe", "mod.pyc", "GameClient.class", "classes.dex", "game.wasm",
         "ghidra_export.jsonl", "large_bundle.js", "app_v1", "app_v2", "bundle.zip",
-        "game.pck", "game.wad", "asset.yaz0", "game.swf", "game_cws.swf",
+        "game.pck", "game.wad", "asset.yaz0", "firmware.uimg", "firmware.hex",
+        "game.swf", "game_cws.swf",
     ]}
 
 
@@ -374,7 +383,11 @@ def main() -> None:
         df = track("diff.run", ["diff", ta["workspace"], tb["workspace"], "--section", "symbols"])
         results["version_diff"] = any(c.get("name") == "sync_state_v2" and c["op"] == "added" for c in df["changes"])
 
-        # Game containers + SWF + plan
+        # Firmware + game containers + SWF + plan
+        for key in ["firmware.uimg", "firmware.hex"]:
+            t = track(f"{key}.triage", ["triage", str(fx[key])])
+            u = track(f"{key}.unpack", ["unpack", t["workspace"]])
+            results[key] = any(a.get("ok") for a in u["actions"])
         for key in ["game.pck", "game.wad", "asset.yaz0"]:
             t = track(f"{key}.triage", ["triage", str(fx[key])])
             u = track(f"{key}.unpack", ["unpack", t["workspace"]])
@@ -471,6 +484,13 @@ def main() -> None:
             cw = track("civ.twins", ["twins", cws, "--min-size", "8"])
             cpchk = track("civ.portcheck", ["portcheck", cws])
             clift = track("civ.lift", ["lift", cws])
+            dt_dir = Path(cws) / "difftest"
+            dt_dir.mkdir(exist_ok=True)
+            (dt_dir / "good.c").write_text("int f(void) { return 16; }\n", encoding="utf-8")
+            (dt_dir / "bad.c").write_text("int f(void) { return 17; }\n", encoding="utf-8")
+            dt_good = track("civ.difftest_good", ["difftest", cws, "0x409250", "difftest/good.c", "--args", "0", "--samples", "8"])
+            dt_bad = track("civ.difftest_bad", ["difftest", cws, "0x409250", "difftest/bad.c", "--args", "0", "--samples", "8"])
+            results["difftest_semantic"] = (dt_good["passed"] == dt_good["total"] and dt_bad["passed"] == 0)
             results["portcheck_lift"] = (cpchk["ok"] and cpchk["functions_scanned"] > 100
                 and cpchk["blocking_instructions"] > 0 and clift["ok"] and clift["x64_compiled"] > 0)
             results["real_pe_windows"] = (
@@ -487,13 +507,19 @@ def main() -> None:
         else:
             results["real_pe_windows"] = True
             results["portcheck_lift"] = True
+            results["difftest_semantic"] = True
 
         # Website recon against a local fixture HTTP server
         import http.server, socketserver, threading
         site = tmp / "site"
         site.mkdir()
         (site / "index.html").write_text('<html><script src="app.js"></script></html>', encoding="utf-8")
-        (site / "app.js").write_text('fetch("https://site.test/api/v1/state");\n', encoding="utf-8")
+        (site / "app.js").write_text(
+            'fetch("https://site.test/api/v1/state");\n'
+            'axios.post("/api/v1/chat", { model: "chat-v2", messages: [] }, { headers: { Authorization: "Bearer " + token } });\n'
+            'const es = new EventSource("/api/v1/stream", { headers: { "Content-Type": "text/event-stream" } });\n',
+            encoding="utf-8",
+        )
         class Quiet(http.server.SimpleHTTPRequestHandler):
             def __init__(self, *a, **kw): super().__init__(*a, directory=str(site), **kw)
             def log_message(self, *a): pass
@@ -503,8 +529,11 @@ def main() -> None:
         th.start()
         try:
             wb = track("website", ["website", f"http://127.0.0.1:{port}/"])
-            results["website"] = wb["ok"] and len(wb["fetched"]) >= 2 and any(
-                "site.test/api" in str(e.get("value", "")) for e in wb.get("endpoints", []))
+            spec = json.loads(Path(wb["api_spec"]).read_text(encoding="utf-8"))
+            results["website"] = (wb["ok"] and len(wb["fetched"]) >= 2
+                and any("site.test/api" in str(e.get("value", "")) for e in wb.get("endpoints", []))
+                and any("/api/v1/chat" in str(c.get("path", "")) for c in spec.get("api_calls", []))
+                and bool(spec.get("streaming")) and len(spec.get("auth_hints", [])) > 0)
         finally:
             httpd.shutdown(); httpd.server_close()
 

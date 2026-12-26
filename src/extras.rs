@@ -453,6 +453,77 @@ pub fn run_plan(ws: &Path) -> Value {
     full
 }
 
+fn build_api_spec(ws: &Path, url: &str) -> Value {
+    let conn = open_db(ws, true).unwrap_or_else(|e| fail(&e, Some(ws), "website"));
+    let call_patterns: Vec<(&str, regex::Regex)> = vec![
+        ("GET", regex::Regex::new(r#"(?i)fetch\s*\(\s*['"`]([^'"`]+)['"`]"#).unwrap()),
+        ("POST", regex::Regex::new(r#"(?i)axios\.(?:post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]"#).unwrap()),
+        ("GET", regex::Regex::new(r#"(?i)(?:EventSource|axios\.get)\s*\(\s*['"`]([^'"`]+)['"`]"#).unwrap()),
+        ("WS", regex::Regex::new(r#"(?i)WebSocket\s*\(\s*['"`]([^'"`]+)['"`]"#).unwrap()),
+        ("METHOD", regex::Regex::new(r#"(?i)['"`](GET|POST|PUT|PATCH|DELETE)['"`][^;\n]{0,120}?['"`](/[^'"`]+|https?://[^'"`]+)['"`]"#).unwrap()),
+    ];
+    let url_rx = regex::Regex::new(r"(?i)(?:https?://|wss?://)[A-Za-z0-9.~:/?#\[\]@!&'()*+,;=%-]{4,220}").unwrap();
+    let gql_rx = regex::Regex::new(r"(?i)\b(query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]{1,80})").unwrap();
+    let auth_rx = regex::Regex::new(r"(?i)(Bearer\s+[A-Za-z0-9._-]+|Authorization|X-API-Key|api[_-]?key|access[_-]?token|session[_-]?token|client[_-]?secret)").unwrap();
+    let mut calls: Vec<Value> = Vec::new();
+    let mut urls: Vec<Value> = Vec::new();
+    let mut gql: Vec<Value> = Vec::new();
+    let mut auth: Vec<Value> = Vec::new();
+    let mut streaming = false;
+    let mut seen_calls = HashSet::new();
+    let mut seen_urls = HashSet::new();
+    if let Ok(mut st) = conn.prepare("SELECT artifact,loc,text FROM strings_fts LIMIT 200000") {
+        for row in st.query_map([], str_row).unwrap().flatten() {
+            let text = row["text"].as_str().unwrap_or("");
+            let ev = format!("{}:{}", row["artifact"].as_str().unwrap_or(""), row["loc"].as_str().unwrap_or(""));
+            if text.contains("text/event-stream") || text.contains("data: ") || text.contains("EventSource") {
+                streaming = true;
+            }
+            for m in url_rx.find_iter(text) {
+                let v = m.as_str().trim_end_matches(['\\', '"', '\'', ',', ';']);
+                if seen_urls.insert(v.to_string()) && urls.len() < 120 {
+                    urls.push(json!({"url": v, "evidence": ev}));
+                }
+            }
+            for (default_method, rx) in &call_patterns {
+                for m in rx.captures_iter(text) {
+                    let (method, path) = if *default_method == "METHOD" {
+                        (m.get(1).map(|x| x.as_str().to_uppercase()).unwrap_or_else(|| "GET".into()),
+                         m.get(2).map(|x| x.as_str()).unwrap_or(""))
+                    } else {
+                        ((*default_method).to_string(), m.get(1).map(|x| x.as_str()).unwrap_or(""))
+                    };
+                    let key = format!("{} {}", method, path);
+                    if seen_calls.insert(key.clone()) && calls.len() < 120 {
+                        calls.push(json!({"method": method, "path": path, "evidence": ev}));
+                    }
+                }
+            }
+            for m in gql_rx.captures_iter(text) {
+                let item = format!("{} {}", &m[1], &m[2]);
+                if gql.len() < 60 && !gql.iter().any(|x| x["operation"] == item) {
+                    gql.push(json!({"operation": item, "evidence": ev}));
+                }
+            }
+            for m in auth_rx.find_iter(text) {
+                let v = m.as_str();
+                if auth.len() < 60 && !auth.iter().any(|x| x["hint"] == v) {
+                    auth.push(json!({"hint": v, "evidence": ev}));
+                }
+            }
+        }
+    }
+    drop(conn);
+    json!({
+        "url": url, "api_calls": calls, "urls": urls, "graphql": gql,
+        "auth_hints": auth, "streaming": streaming,
+        "next_steps": [
+            "Verify endpoint auth and request/response schemas with a live HTTP client or Browser MCP",
+            "Use deconstruct baseline/check to compare a reimplementation's wire output"
+        ]
+    })
+}
+
 pub fn cmd_website(url: &str, max_bytes: usize) {
     if !url.starts_with("http://") && !url.starts_with("https://") {
         fail("website requires an http:// or https:// URL", None, "website");
@@ -499,6 +570,10 @@ pub fn cmd_website(url: &str, max_bytes: usize) {
     drop(conn);
     let (idx, _) = crate::commands::run_index(&ws.display().to_string(), None, true, 32.0);
     let contract = build_contract(&ws);
+    let api_spec = build_api_spec(&ws, url);
+    let proj = ws.join("project");
+    let _ = fs::create_dir_all(&proj);
+    let _ = fs::write(proj.join("api_spec.json"), serde_json::to_vec_pretty(&api_spec).unwrap_or_default());
     emit(json_ok(vec![
         ("workspace", json!(ws.display().to_string())),
         ("url", json!(url)),
@@ -506,6 +581,10 @@ pub fn cmd_website(url: &str, max_bytes: usize) {
         ("index", idx),
         ("endpoints", contract.get("endpoints").cloned().unwrap_or(json!([]))),
         ("config_keys", contract.get("config_keys").cloned().unwrap_or(json!([]))),
+        ("api_spec", json!(proj.join("api_spec.json").display().to_string())),
+        ("api_calls", api_spec.get("api_calls").cloned().unwrap_or(json!([]))),
+        ("auth_hints", api_spec.get("auth_hints").cloned().unwrap_or(json!([]))),
+        ("streaming", api_spec.get("streaming").cloned().unwrap_or(Value::Bool(false))),
         ("contract_path", json!(ws.join("contract.json").display().to_string())),
     ]), Some(&ws), "website", max_bytes, 0, Some("fetched"));
 }
@@ -1423,6 +1502,106 @@ pub fn cmd_lift(ws_arg: &str, max_bytes: usize) {
         ("x64_compiled", json!(compiled64)), ("failed", json!(failed)),
         ("manifest", json!(ws.join("port64").join("manifest.json").display().to_string()))]),
         Some(&ws), "lift", max_bytes, 0, None);
+}
+
+pub fn cmd_difftest(ws_arg: &str, addr: u64, c_file: &str, args: usize, samples: usize,
+                    max_bytes: usize) {
+    let ws = resolve_ws(ws_arg).unwrap_or_else(|e| fail(&e, None, "difftest"));
+    let Some(cp) = crate::commands::resolve_ws_file(&ws, c_file) else {
+        fail("C source not inside workspace", Some(&ws), "difftest")
+    };
+    let jl = ws.join("ghidra_export.jsonl");
+    let Ok(text) = fs::read_to_string(&jl) else {
+        fail("Run analyze/funcs first to build the function map", Some(&ws), "difftest")
+    };
+    let mut func_bytes: Option<String> = None;
+    for line in text.lines() {
+        if let Ok(v) = serde_json::from_str::<Value>(line) {
+            let a = v["addr"].as_str().and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok());
+            if a == Some(addr) { func_bytes = v["bytes"].as_str().map(|s| s.to_string()); break; }
+        }
+    }
+    let Some(code_hex) = func_bytes else {
+        fail(&format!("Function 0x{:x} not found in function map", addr), Some(&ws), "difftest")
+    };
+    let nargs = args.min(6);
+    let nsamples = samples.clamp(1, 200);
+    let dir = ws.join("difftest");
+    let _ = fs::create_dir_all(&dir);
+    let script = dir.join("run.py");
+    let py = format!(r#"import ctypes, json, random, subprocess, sys, tempfile
+from pathlib import Path
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UcError
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ESP, UC_X86_REG_EIP
+
+CODE = 0x10000000
+STACK = 0x20000000
+RET = 0x7f000000
+BYTES = bytes.fromhex({:?})
+C_FILE = {:?}
+NARGS = {}
+NSAMPLES = {}
+
+def emulate(argvals):
+    try:
+        mu = Uc(UC_ARCH_X86, UC_MODE_32)
+        mu.mem_map(CODE, 0x100000)
+        mu.mem_map(STACK, 0x100000)
+        mu.mem_map(RET & ~0xfff, 0x1000)
+        mu.mem_write(CODE, BYTES)
+        esp = STACK + 0xf0000
+        mu.mem_write(esp, RET.to_bytes(4, "little"))
+        for i, v in enumerate(argvals):
+            mu.mem_write(esp + 4 + i * 4, (v & 0xffffffff).to_bytes(4, "little"))
+        mu.reg_write(UC_X86_REG_ESP, esp)
+        mu.emu_start(CODE, RET, count=20000)
+        return mu.reg_read(UC_X86_REG_EAX) & 0xffffffff
+    except UcError as e:
+        return None
+
+with tempfile.TemporaryDirectory() as td:
+    so = Path(td) / "cand.so"
+    r = subprocess.run(["gcc", "-m64", "-shared", "-fPIC", "-O2", C_FILE, "-o", str(so)],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        print(json.dumps({{"ok": False, "error": "compile failed: " + r.stderr[:400]}}))
+        sys.exit(0)
+    lib = ctypes.CDLL(str(so))
+    fn = getattr(lib, "f")
+    fn.argtypes = [ctypes.c_int32] * NARGS
+    fn.restype = ctypes.c_int32
+    vectors = [[0] * NARGS, [1] * NARGS, [0xffffffff] * NARGS, [0x7fffffff] * NARGS]
+    random.seed(0x1234)
+    while len(vectors) < NSAMPLES:
+        vectors.append([random.getrandbits(32) for _ in range(NARGS)])
+    passed = 0
+    mismatches = []
+    for v in vectors:
+        orig = emulate(v)
+        cand = fn(*v) & 0xffffffff
+        if orig == cand:
+            passed += 1
+        elif len(mismatches) < 8:
+            mismatches.append({{"args": v, "orig_eax": orig, "cand_eax": cand}})
+    print(json.dumps({{"ok": True, "passed": passed, "total": len(vectors),
+                       "mismatches": mismatches, "emulation_unsupported": sum(1 for m in mismatches if m["orig_eax"] is None)}}))
+"#, code_hex, cp.display().to_string(), nargs, nsamples);
+    let _ = fs::write(&script, py);
+    let res = Command::new("python3").arg(&script).output();
+    match res {
+        Ok(o) => {
+            let out = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let parsed = serde_json::from_str::<Value>(&out)
+                .unwrap_or_else(|_| json!({"ok": false, "error": out.chars().take(400).collect::<String>()}));
+            let mut v = if let Some(m) = parsed.as_object() { m.clone() } else { serde_json::Map::new() };
+            v.insert("ok".into(), Value::Bool(parsed["ok"].as_bool().unwrap_or(false)));
+            v.insert("addr".into(), json!(format!("0x{:x}", addr)));
+            v.insert("c_file".into(), json!(cp.display().to_string()));
+            v.insert("script".into(), json!(script.display().to_string()));
+            emit(Value::Object(v), Some(&ws), "difftest", max_bytes, 0, Some("mismatches"));
+        }
+        Err(e) => fail(e, Some(&ws), "difftest"),
+    }
 }
 
 pub fn add_extra_tables(conn: &rusqlite::Connection) {

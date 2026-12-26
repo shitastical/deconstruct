@@ -71,11 +71,14 @@ pub fn cmd_doctor(max_bytes: usize, install: bool) {
         for (name, spec) in tbl {
             let kind = spec.get("kind").and_then(|v| v.as_str()).unwrap_or("cli");
             let found = which(name).is_some();
-            let install_key = format!("install_{}", if os == "macos" { "darwin" } else { os });
+            let key_os = if os == "macos" { "darwin" }
+                else if os.ends_with("bsd") { "bsd" }
+                else { os };
+            let install_key = format!("install_{}", key_os);
             tools.push(json!({
                 "tool": name, "kind": kind, "available": found,
                 "path": which(name),
-                "install": spec.get(&install_key).and_then(|v| v.as_str()).unwrap_or("")
+                "install": spec.get(&install_key).or_else(|| spec.get("install_linux")).and_then(|v| v.as_str()).unwrap_or("")
             }));
         }
     }
@@ -295,6 +298,21 @@ pub fn run_unpack(ws_arg: &str, tool: &str) -> (Value, PathBuf) {
             let dest = out_dir.join(format!("{}_swf", p.file_stem().unwrap_or_default().to_string_lossy()));
             let r = crate::unpack::extract_swf(&bytes, &dest);
             actions.push(json!({"action":"swf_extract","file":p.file_name().unwrap_or_default().to_string_lossy(),"ok":r["ok"],"info":r}));
+        }
+        if head.starts_with(&[0x27, 0x05, 0x19, 0x56]) || head.starts_with(b"070701")
+            || matches!(head.first(), Some(b':')) || head.starts_with(b"S0") || head.starts_with(b"S1")
+            || head.starts_with(b"S2") || head.starts_with(b"S3") {
+            let bytes = read_head(p, 128 * 1024 * 1024);
+            let dest = out_dir.join(format!("{}_fw", p.file_stem().unwrap_or_default().to_string_lossy()));
+            let (action, n) = if head.starts_with(&[0x27, 0x05, 0x19, 0x56]) {
+                ("uboot_uimage", crate::unpack::extract_uboot(&bytes, &dest))
+            } else if head.starts_with(b"070701") {
+                ("cpio_newc", crate::unpack::extract_cpio_newc(&bytes, &dest))
+            } else {
+                ("ihex_srec", crate::unpack::decode_ihex_srec(&bytes, &dest).unwrap_or(0))
+            };
+            actions.push(json!({"action":action,"file":p.file_name().unwrap_or_default().to_string_lossy(),
+                "files":n,"ok":n>0}));
         }
         if head.starts_with(b"GDPC") || head.starts_with(b"IWAD") || head.starts_with(b"PWAD")
             || head.starts_with(b"PACK") || head.starts_with(b"SARC") || head.starts_with(b"Yaz0") {
