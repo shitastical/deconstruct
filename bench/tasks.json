@@ -16,7 +16,7 @@
     "game.wad", "asset.yaz0", "game.swf", "game_cws.swf", "decomp_plan",
     "decompile_cmd", "patch_cmd", "hex_cmd", "bytes_cmd", "match_cmd",
     "brute_cmd", "scan_cmd", "hook_cmd", "solve_cmd", "autopilot_free_functions",
-    "flags_cmd", "twins_cmd", "objdiff_cmd", "real_pe_windows",
+    "flags_cmd", "twins_cmd", "objdiff_cmd", "real_pe_windows", "portcheck_lift",
     "status_cmd", "website"
   ]
 }

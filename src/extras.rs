@@ -1263,6 +1263,168 @@ pub fn cmd_objdiff(ws_arg: &str, a: &str, sym_a: &str, b: &str, sym_b: &str, max
         Some(&ws), "objdiff", max_bytes, 0, Some("first_differences"));
 }
 
+pub fn cmd_portcheck(ws_arg: &str, max_bytes: usize) {
+    let ws = resolve_ws(ws_arg).unwrap_or_else(|e| fail(&e, None, "portcheck"));
+    let conn = open_db(&ws, true).unwrap_or_else(|e| fail(&e, Some(&ws), "portcheck"));
+    let target = PathBuf::from(get_meta(&conn, "target_path").unwrap_or_default());
+    let arch = get_meta(&conn, "arch").unwrap_or_else(|| "{}".into());
+    drop(conn);
+    let bin = if target.is_file() { Some(target) } else {
+        let conn = open_db(&ws, true).unwrap();
+        let found: Option<String> = conn.query_row("SELECT path FROM artifacts WHERE kind='native' ORDER BY size DESC LIMIT 1", [], |r| r.get(0)).ok();
+        drop(conn);
+        found.map(|p| ws.join(p))
+    };
+    let Some(bin) = bin.filter(|p| p.is_file()) else { fail("No native binary in workspace", Some(&ws), "portcheck") };
+    let disasm_path = ws.join("disasm.txt");
+    if !disasm_path.exists() {
+        let objdump = which("objdump").unwrap_or_default();
+        if objdump.is_empty() { fail("objdump not found", Some(&ws), "portcheck"); }
+        let mut cmd = Command::new("timeout");
+        cmd.arg("120s").arg(objdump).args(["-d", "--show-raw-insn", &bin.display().to_string()]);
+        let res = cmd.output().unwrap_or_else(|e| fail(e, Some(&ws), "portcheck"));
+        let _ = fs::write(&disasm_path, res.stdout);
+    }
+    let text = fs::read_to_string(&disasm_path).unwrap_or_default();
+    let hdr_rx = regex::Regex::new(r"^([0-9a-fA-F]+)\s+<([^>]+)>:\s*$").unwrap();
+    let ins_rx = regex::Regex::new(r"^\s*([0-9a-fA-F]+):\s+(?:[0-9a-fA-F]{2}\s+)+\s*(\S+)(?:\s+(.*))?$").unwrap();
+    let mut fmap: Vec<(u64, u64, String)> = Vec::new();
+    if let Ok(jl) = fs::read_to_string(ws.join("ghidra_export.jsonl")) {
+        for line in jl.lines() {
+            if let Ok(v) = serde_json::from_str::<Value>(line) {
+                let addr = v["addr"].as_str().and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok());
+                let size = v["size"].as_u64().unwrap_or(0);
+                let name = v["name"].as_str().unwrap_or("").to_string();
+                if let Some(a) = addr { fmap.push((a, size, name)); }
+            }
+        }
+        fmap.sort_by_key(|x| x.0);
+    }
+    let categories: Vec<(&str, regex::Regex)> = vec![
+        ("x87_fpu", regex::Regex::new(r"^(?:fld|fst|fadd|fsub|fmul|fdiv|fcom|fucom|fist|fild|fnst|fldcw|fabs|fsqrt|fchs|fprem|ftst|fxch|fnop|fwait|fldz|fld1|fldpi)").unwrap()),
+        ("removed_32bit_insn", regex::Regex::new(r"^(?:pusha|popa|pushad|popad|pushf|popf|sahf|lahf|cdq|cwd|cbw|daa|das|aaa|aas|aam|aad|into|bound|lds|les|lfs|lgs|lss|arpl|lsl|lar|verr|verw|sgdt|sidt|sldt|smsw|lgdt|lidt|lldt|ltr|str|sysenter|sysexit)").unwrap()),
+        ("stdcall_ret_imm", regex::Regex::new(r"^ret\s+\$0x").unwrap()),
+        ("stack_esp_ebp", regex::Regex::new(r"\[(?:esp|ebp)(?:\s*[-+]|\])").unwrap()),
+        ("int2e_or_16bit", regex::Regex::new(r"^(?:int\s+0x2e|int3?\s+0x|iret|iretd)").unwrap()),
+        ("absolute_ptr_imm", regex::Regex::new(r"(?:mov|call|jmp|push)\s+.*0x[0-9a-fA-F]{7,8}").unwrap()),
+    ];
+    let mut totals: HashMap<&str, usize> = HashMap::new();
+    let mut per_fn: HashMap<String, (usize, HashMap<String, usize>)> = HashMap::new();
+    let mut cur_label = String::new();
+    let mut fi = 0usize;
+    for line in text.lines() {
+        if let Some(c) = hdr_rx.captures(line) {
+            cur_label = c.get(2).unwrap().as_str().to_string();
+            continue;
+        }
+        if let Some(c) = ins_rx.captures(line) {
+            let addr = u64::from_str_radix(c.get(1).unwrap().as_str(), 16).unwrap_or(0);
+            let mnem = c.get(2).unwrap().as_str().to_lowercase();
+            let full = line.to_lowercase();
+            let owner = if !fmap.is_empty() {
+                while fi + 1 < fmap.len() && fmap[fi + 1].0 <= addr { fi += 1; }
+                while fi > 0 && fmap[fi].0 > addr { fi -= 1; }
+                if fmap[fi].0 <= addr && (fmap[fi].1 == 0 || addr < fmap[fi].0 + fmap[fi].1) {
+                    fmap[fi].2.clone()
+                } else { continue; }
+            } else { cur_label.clone() };
+            if owner.is_empty() { continue; }
+            for (cat, rx) in &categories {
+                let hay = if *cat == "stack_esp_ebp" || *cat == "absolute_ptr_imm" { &full } else { &mnem };
+                if rx.is_match(hay) {
+                    let entry = per_fn.entry(owner.clone()).or_insert((0, HashMap::new()));
+                    entry.0 += 1;
+                    *entry.1.entry((*cat).to_string()).or_insert(0) += 1;
+                    *totals.entry(cat).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let functions = if fmap.is_empty() { per_fn.len() } else { fmap.len() };
+    let affected = per_fn.len();
+    let mut top: Vec<(usize, String, HashMap<String, usize>)> = per_fn.into_iter()
+        .map(|(name, (count, cats))| (count, name, cats)).collect();
+    top.sort_by(|a, b| b.0.cmp(&a.0));
+    let blocking = totals.get("removed_32bit_insn").copied().unwrap_or(0) + totals.get("int2e_or_16bit").copied().unwrap_or(0);
+    let samples: Vec<Value> = top.iter().take(12).map(|(count, name, cats)| json!({
+        "function": name, "hazard_count": count, "categories": cats
+    })).collect();
+    let plan = json!({
+        "workspace": ws.display().to_string(),
+        "arch": serde_json::from_str::<Value>(&arch).unwrap_or(Value::Null),
+        "functions_scanned": functions,
+        "affected_functions": affected,
+        "blocking_instructions": blocking,
+        "hazard_totals": totals,
+        "top_hazard_functions": samples,
+        "port_64bit_steps": [
+            "Recompile with a 64-bit-capable toolchain; removed 32-bit instructions must be rewritten",
+            "Fix x87 FPU sequences (convert to SSE2 scalar doubles or preserve x87 if supported)",
+            "Audit int<->pointer casts, sizeof(void*) assumptions, and struct alignment",
+            "Convert stdcall/ret-imm functions to Win64 ABI (RCX/RDX/R8/R9, shadow space)",
+            "Rebuild and verify with deconstruct baseline/check + match/objdiff"
+        ]
+    });
+    let proj = ws.join("project");
+    let _ = fs::create_dir_all(&proj);
+    let _ = fs::write(proj.join("port_plan.json"), serde_json::to_vec_pretty(&plan).unwrap_or_default());
+    emit(json_ok(vec![
+        ("workspace", json!(ws.display().to_string())),
+        ("port_plan", json!(proj.join("port_plan.json").display().to_string())),
+        ("functions_scanned", json!(functions)),
+        ("affected_functions", json!(affected)),
+        ("blocking_instructions", json!(blocking)),
+        ("hazard_totals", json!(totals)),
+        ("top_hazard_functions", json!(samples)),
+    ]), Some(&ws), "portcheck", max_bytes, 0, Some("top_hazard_functions"));
+}
+
+pub fn cmd_lift(ws_arg: &str, max_bytes: usize) {
+    let ws = resolve_ws(ws_arg).unwrap_or_else(|e| fail(&e, None, "lift"));
+    let matches_path = ws.join("project").join("matches.json");
+    let matches_path = if matches_path.exists() { matches_path } else { ws.join("autopilot").join("matches.json") };
+    let Ok(data) = serde_json::from_slice::<Value>(&fs::read(&matches_path).unwrap_or_default()) else {
+        fail("No autopilot matches.json; run analyze first", Some(&ws), "lift")
+    };
+    let Some(arr) = data.get("matches").and_then(|v| v.as_array()) else {
+        fail("No matches array in matches.json", Some(&ws), "lift")
+    };
+    let out_dir = ws.join("port64").join("src");
+    let tmp = ws.join("port64").join("tmp");
+    let _ = fs::create_dir_all(&out_dir);
+    let _ = fs::create_dir_all(&tmp);
+    let mut compiled64 = 0usize;
+    let mut failed = 0usize;
+    let mut manifest = Vec::new();
+    for (i, m) in arr.iter().enumerate() {
+        let Some(name) = m["name"].as_str() else { continue };
+        let Some(path) = m["file"].as_str() else { continue };
+        let Ok(src) = fs::read_to_string(path) else { continue };
+        let cfile = tmp.join(format!("lift_{}.c", i));
+        let ofile = tmp.join(format!("lift_{}.o", i));
+        if fs::write(&cfile, &src).is_err() { continue; }
+        let ok = Command::new("gcc").args(["-m64", "-O2", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-c"])
+            .arg(&cfile).arg("-o").arg(&ofile).output()
+            .map(|o| o.status.success()).unwrap_or(false);
+        let _ = fs::remove_file(&cfile);
+        let _ = fs::remove_file(&ofile);
+        let dest = out_dir.join(format!("{}.c", name.replace('/', "_")));
+        if ok {
+            compiled64 += 1;
+            let _ = fs::write(&dest, &src);
+            manifest.push(json!({"name": name, "addr": m["addr"], "file": dest.display().to_string(),
+                "source_method": m["method"], "x64_compiles": true}));
+        } else { failed += 1; }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs::write(ws.join("port64").join("manifest.json"), serde_json::to_vec_pretty(&json!(manifest)).unwrap_or_default());
+    emit(json_ok(vec![("workspace", json!(ws.display().to_string())),
+        ("output_dir", json!(out_dir.display().to_string())),
+        ("x64_compiled", json!(compiled64)), ("failed", json!(failed)),
+        ("manifest", json!(ws.join("port64").join("manifest.json").display().to_string()))]),
+        Some(&ws), "lift", max_bytes, 0, None);
+}
+
 pub fn add_extra_tables(conn: &rusqlite::Connection) {
     let _ = conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS baselines (

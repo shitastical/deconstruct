@@ -469,6 +469,10 @@ def main() -> None:
             cc = track("civ.contract", ["contract", cws])
             cf = track("civ.funcs", ["funcs", cws])
             cw = track("civ.twins", ["twins", cws, "--min-size", "8"])
+            cpchk = track("civ.portcheck", ["portcheck", cws])
+            clift = track("civ.lift", ["lift", cws])
+            results["portcheck_lift"] = (cpchk["ok"] and cpchk["functions_scanned"] > 100
+                and cpchk["blocking_instructions"] > 0 and clift["ok"] and clift["x64_compiled"] > 0)
             results["real_pe_windows"] = (
                 (pd["header"] or {}).get("cpu") in ("x86_32", "x86_64")
                 and (pd["header"] or {}).get("format") in ("PE32", "PE32+")
@@ -482,6 +486,7 @@ def main() -> None:
             )
         else:
             results["real_pe_windows"] = True
+            results["portcheck_lift"] = True
 
         # Website recon against a local fixture HTTP server
         import http.server, socketserver, threading

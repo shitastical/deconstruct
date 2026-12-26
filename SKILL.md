@@ -18,6 +18,6 @@ Every command prints <=6 KB JSON; overflow spills to `spill_path` with `next_off
 - `doctor [--install]` checks/installs specialist tools; adding a format/tool needs one registry.toml or signatures.toml entry, no code changes.
 
 ## Core commands (everything else is in `deconstruct --help`)
-`analyze <target>` · `website <url>` · `plan <ws>` · `autopilot <ws>` · `query <ws> <needle>` · `slice <ws> <file> <match|line:N|byte:N>` · `decompile <ws> <sym>` · `xref <ws> <sym>` · `diff <ws_a> <ws_b>` · `contract <ws>` · `claim <ws> add|list` · `baseline <ws> <name> -- <cmd>` · `check <ws> <name> -- <cmd>` · `scan <ws>` · `hex <ws> <file>` · `bytes <ws> <HEX??>` · `match <ws> <a> <b>` · `brute <ws> <target> -- <cmd>` · `patch <ws> <file> <offset|find:HEX> <hex>` · `doctor`
+`analyze <target>` · `website <url>` · `portcheck <ws>` · `lift <ws>` · `plan <ws>` · `autopilot <ws>` · `query <ws> <needle>` · `slice <ws> <file> <match|line:N|byte:N>` · `decompile <ws> <sym>` · `xref <ws> <sym>` · `diff <ws_a> <ws_b>` · `contract <ws>` · `claim <ws> add|list` · `baseline <ws> <name> -- <cmd>` · `check <ws> <name> -- <cmd>` · `scan <ws>` · `hex <ws> <file>` · `bytes <ws> <HEX??>` · `match <ws> <a> <b>` · `brute <ws> <target> -- <cmd>` · `patch <ws> <file> <offset|find:HEX> <hex>` · `doctor`
 
 Binary: `target/release/deconstruct` (or `deconstruct` on PATH). Data: `registry.toml`, `signatures.toml`, `modules/`, `scripts/`.

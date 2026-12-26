@@ -60,6 +60,8 @@ No CLI config or skill directory is touched unless you pass its flag. `deconstru
 | Contract | 29 config keys, 22 exports, endpoint & asset inventory |
 | Output | `<workspace>/project/` with `MANIFEST.json`, `src/*.c`, `plan.json`, `matches.json`, `twins.json`, `contract.json` |
 
+`portcheck` on the same binary maps 32→64-bit port hazards across all 31,514 functions in ~5s: 10,186 affected functions, 16,324 x87 FPU instructions, 512 removed 32-bit instructions (`cdq`, `pushf`, `lahf`, etc.), 31,387 absolute pointer immediates, written to `project/port_plan.json`. `lift` compiles all 263 recovered C functions cleanly under `gcc -m64` into `port64/src/`.
+
 Reproduce with `python3 bench/run.py` (includes the CivilizationV.exe assertions when the file is present).
 
 ## What makes this different from REA, LeanREA, and Craft Anything
@@ -92,6 +94,7 @@ Reproduce with `python3 bench/run.py` (includes the CivilizationV.exe assertions
 `probe <target>` — single-call metadata/strings without creating a workspace.
 `triage` / `unpack` / `index` / `query` / `slice` / `xref` / `decompile` / `diff` / `claim` / `status` — indexed inspection and evidence ledger.
 `funcs <ws>` / `autopilot <ws>` / `flags <ws> <file.c> <target_hex>` / `twins <ws>` / `objdiff <ws> <a> <sym_a> <b> <sym_b>` — deterministic decomp/recomp primitives.
+`portcheck <ws>` / `lift <ws>` — 32→64-bit port audit (x87 FPU, removed 32-bit instructions, stdcall/ret-imm, absolute pointers; writes `project/port_plan.json`) and x86-64 compilation of autopilot's byte-verified C into `port64/src/`.
 `contract <ws>` / `plan <ws>` — clone interface and prioritized worklist.
 `baseline <ws> <name> -- <cmd>` / `check <ws> <name> -- <cmd>` — deterministic rebuild verification.
 `scan <ws>` — FLOSS/capa/Detect It Easy/checksec/APKiD via registry.

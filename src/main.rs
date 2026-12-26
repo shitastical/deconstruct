@@ -112,6 +112,8 @@ enum Command {
         #[arg(long, default_value_t = 200)] max: usize,
         #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize,
     },
+    Portcheck { ws: String, #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize },
+    Lift { ws: String, #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize },
     Flags {
         ws: String,
         c_file: String,
@@ -246,6 +248,8 @@ fn main() {
         Command::Autopilot { ws, compiler, flags, max, max_bytes } => {
             extras::cmd_autopilot(&ws, compiler.as_deref(), flags.as_deref(), max, max_bytes)
         }
+        Command::Portcheck { ws, max_bytes } => extras::cmd_portcheck(&ws, max_bytes),
+        Command::Lift { ws, max_bytes } => extras::cmd_lift(&ws, max_bytes),
         Command::Flags { ws, c_file, target_hex, compiler, max, max_bytes } => {
             extras::cmd_flags(&ws, &c_file, &target_hex, compiler.as_deref(), max, max_bytes)
         }
