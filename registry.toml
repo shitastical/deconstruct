@@ -1,0 +1,415 @@
+# Declarative format routing and cross-platform tool registry for deconstruct.
+
+[tools.lief]
+kind = "python"
+purpose = "Unified ELF, PE, Mach-O header/section/symbol/import parser"
+install_darwin = "pip install lief"
+install_linux = "pip install lief"
+install_windows = "pip install lief"
+
+[tools.rg]
+kind = "cli"
+purpose = "Fast regex and dot-folder search (-uu)"
+install_darwin = "brew install ripgrep"
+install_linux = "apt install ripgrep"
+install_windows = "winget install BurntSushi.ripgrep.MSVC"
+
+[tools.rz-bin]
+kind = "cli"
+purpose = "Cross-platform binary metadata and symbol inspection (Rizin)"
+install_darwin = "brew install rizin"
+install_linux = "apt install rizin"
+install_windows = "winget install Rizin.Rizin"
+
+[tools.rizin]
+kind = "cli"
+purpose = "Headless disassembly and pdc pseudo-C fallback"
+install_darwin = "brew install rizin"
+install_linux = "apt install rizin"
+install_windows = "winget install Rizin.Rizin"
+
+[tools.otool]
+kind = "cli"
+purpose = "Mach-O inspection (macOS)"
+install_darwin = "xcode-select --install"
+install_linux = "not native; use lief or rz-bin"
+install_windows = "not native; use lief or rz-bin"
+
+[tools.readelf]
+kind = "cli"
+purpose = "ELF section and symbol table inspection"
+install_darwin = "brew install binutils"
+install_linux = "apt install binutils"
+install_windows = "use lief or rz-bin"
+
+[tools.objdump]
+kind = "cli"
+purpose = "ELF/PE disassembly and symbol dump"
+install_darwin = "brew install binutils"
+install_linux = "apt install binutils"
+install_windows = "winget install LLVM.LLVM"
+
+[tools.nm]
+kind = "cli"
+purpose = "Symbol table dump for native binaries"
+install_darwin = "xcode-select --install"
+install_linux = "apt install binutils"
+install_windows = "winget install LLVM.LLVM"
+
+[tools.analyzeHeadless]
+kind = "cli"
+purpose = "Ghidra headless call-graph export and single-function decompilation"
+install_darwin = "brew install --cask ghidra"
+install_linux = "download Ghidra release and add support/ to PATH"
+install_windows = "download Ghidra release and add support\\ to PATH"
+
+[tools.asar]
+kind = "cli"
+purpose = "Extract Electron app.asar archives (pure-Python fallback built in)"
+install_darwin = "npm install -g @electron/asar"
+install_linux = "npm install -g @electron/asar"
+install_windows = "npm install -g @electron/asar"
+
+[tools.npx]
+kind = "cli"
+purpose = "On-demand runner for @electron/asar"
+install_darwin = "brew install node"
+install_linux = "apt install nodejs npm"
+install_windows = "winget install OpenJS.NodeJS.LTS"
+
+[tools.webcrack]
+kind = "cli"
+purpose = "Deobfuscate and unpack minified webpack/browserify JS bundles"
+install_darwin = "npm install -g webcrack"
+install_linux = "npm install -g webcrack"
+install_windows = "npm install -g webcrack"
+
+[tools.go]
+kind = "cli"
+purpose = "Inspect Go module/build info via go version -m"
+install_darwin = "brew install go"
+install_linux = "apt install golang"
+install_windows = "winget install GoLang.Go"
+
+[tools.rustfilt]
+kind = "cli"
+purpose = "Demangle Rust symbol names"
+install_darwin = "cargo install rustfilt"
+install_linux = "cargo install rustfilt"
+install_windows = "cargo install rustfilt"
+
+[tools.jadx]
+kind = "cli"
+purpose = "Decompile Android DEX/APK into Java source"
+install_darwin = "brew install jadx"
+install_linux = "apt install jadx"
+install_windows = "winget install Skylot.jadx"
+
+[tools.apktool]
+kind = "cli"
+purpose = "Decode AndroidManifest.xml and APK resources"
+install_darwin = "brew install apktool"
+install_linux = "apt install apktool"
+install_windows = "choco install apktool"
+
+[tools.ilspycmd]
+kind = "cli"
+purpose = ".NET assembly IL/C# decompilation"
+install_darwin = "dotnet tool install -g ilspycmd"
+install_linux = "dotnet tool install -g ilspycmd"
+install_windows = "dotnet tool install -g ilspycmd"
+
+[tools.wasm-objdump]
+kind = "cli"
+purpose = "Inspect WASM sections, imports, and exports"
+install_darwin = "brew install wabt"
+install_linux = "apt install wabt"
+install_windows = "winget install WABT.WABT"
+
+[tools.upx]
+kind = "cli"
+purpose = "Unpack UPX-compressed executables"
+install_darwin = "brew install upx"
+install_linux = "apt install upx-ucl"
+install_windows = "winget install UPX.UPX"
+
+[tools.floss]
+kind = "cli"
+purpose = "Extract obfuscated and stack strings (FLARE FLOSS)"
+install_darwin = "pip install flare-floss"
+install_linux = "pip install flare-floss"
+install_windows = "pip install flare-floss"
+
+[tools.capa]
+kind = "cli"
+purpose = "Identify capabilities in executables (FLARE capa)"
+install_darwin = "pip install capa"
+install_linux = "pip install capa"
+install_windows = "pip install capa"
+
+[tools.blutter]
+kind = "cli"
+purpose = "Flutter/Dart AOT snapshot recovery"
+install_darwin = "build from https://github.com/worawit/blutter"
+install_linux = "build from https://github.com/worawit/blutter"
+install_windows = "not native; use Linux/WSL"
+
+[tools.hermes-dec]
+kind = "cli"
+purpose = "React Native Hermes bytecode disassembler/decompiler"
+install_darwin = "pip install hermes-dec"
+install_linux = "pip install hermes-dec"
+install_windows = "pip install hermes-dec"
+
+[tools.hactool]
+kind = "cli"
+purpose = "Nintendo Switch NCA/NSP/XCI extraction"
+install_darwin = "build from https://github.com/atmosphere-nx/hactool"
+install_linux = "build from https://github.com/atmosphere-nx/hactool"
+install_windows = "build from https://github.com/atmosphere-nx/hactool"
+
+[tools.wiipy]
+kind = "cli"
+purpose = "Wii/GameCube DOL, WAD, disc, and title format toolkit"
+install_darwin = "pip install libWiiPy"
+install_linux = "pip install libWiiPy"
+install_windows = "pip install libWiiPy"
+
+[tools.angr]
+kind = "python"
+purpose = "Symbolic execution and constraint solving"
+install_darwin = "pip install angr"
+install_linux = "pip install angr"
+install_windows = "pip install angr"
+
+[tools.frida]
+kind = "cli"
+purpose = "Live process instrumentation and function tracing"
+install_darwin = "pip install frida-tools"
+install_linux = "pip install frida-tools"
+install_windows = "pip install frida-tools"
+
+[formats."native.macho"]
+module = "modules/consoles.md"
+magic = ["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca"]
+extensions = [".dylib", ".bundle"]
+inspect_chain = ["lief", "otool", "rz-bin", "nm"]
+
+[formats."native.elf"]
+module = "modules/consoles.md"
+magic = ["7f454c46"]
+extensions = [".elf", ".so", ".bin"]
+inspect_chain = ["lief", "rz-bin", "readelf", "objdump", "nm"]
+
+[formats."native.pe"]
+module = "modules/consoles.md"
+magic = ["4d5a"]
+extensions = [".exe", ".dll", ".sys", ".pyd"]
+inspect_chain = ["lief", "rz-bin", "objdump"]
+
+[formats."native.wasm"]
+module = "modules/games.md"
+magic = ["0061736d"]
+extensions = [".wasm"]
+inspect_chain = ["wasm-objdump", "rz-bin"]
+
+[formats."bundle.electron"]
+module = "modules/electron.md"
+markers = ["app.asar", "Electron Framework", "electron.asar", "electron.exe"]
+extensions = [".asar"]
+inspect_chain = ["asar", "npx", "rg"]
+unpack = ["asar"]
+
+[formats."bundle.web"]
+module = "modules/web.md"
+markers = [".vite", ".webpack", "webpackChunk", "sourceMappingURL"]
+extensions = [".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".html"]
+inspect_chain = ["webcrack", "rg"]
+unpack = ["webcrack"]
+
+[formats."text.source_map"]
+module = "modules/web.md"
+extensions = [".map"]
+inspect_chain = ["rg"]
+
+[formats."runtime.go"]
+module = "modules/go_rust.md"
+markers = ["Go buildinf", "runtime.goexit", "go.buildid"]
+inspect_chain = ["go", "lief", "rz-bin", "readelf", "nm"]
+
+[formats."runtime.rust"]
+module = "modules/go_rust.md"
+markers = ["rustc/", "RUST_BACKTRACE", "_ZN4core", "core::panicking"]
+inspect_chain = ["rustfilt", "lief", "rz-bin", "nm"]
+
+[formats."runtime.dotnet"]
+module = "modules/dotnet.md"
+markers = ["mscorlib", "BSJB", "System.Runtime"]
+extensions = [".netmodule"]
+inspect_chain = ["ilspycmd", "lief", "rz-bin"]
+
+[formats."mobile.apk"]
+module = "modules/mobile.md"
+extensions = [".apk", ".aab"]
+markers = ["AndroidManifest.xml", "classes.dex"]
+inspect_chain = ["jadx", "apktool"]
+unpack = ["jadx"]
+
+[formats."mobile.ipa"]
+module = "modules/mobile.md"
+extensions = [".ipa"]
+markers = ["Payload/", "Info.plist"]
+inspect_chain = ["lief", "otool", "plutil"]
+
+[formats."mobile.flutter"]
+module = "modules/mobile.md"
+markers = ["libflutter.so", "libapp.so", "flutter_assets"]
+inspect_chain = ["lief", "rz-bin", "readelf"]
+
+[formats."mobile.hermes"]
+module = "modules/mobile.md"
+markers = ["libhermes.so", "index.android.bundle"]
+magic = ["c61fbc03"]
+inspect_chain = ["rz-bin", "rg"]
+
+[formats."data.sqlite"]
+module = "modules/data.md"
+magic = ["53514c69746520666f726d6174203300"]
+extensions = [".sqlite", ".sqlite3", ".db"]
+inspect_chain = ["sqlite3"]
+
+[formats."data.plist"]
+module = "modules/data.md"
+magic = ["62706c6973743030"]
+extensions = [".plist"]
+inspect_chain = ["plutil"]
+
+[formats."archive.zip"]
+module = "modules/data.md"
+magic = ["504b0304", "504b0506"]
+extensions = [".zip", ".jar", ".whl", ".egg", ".docx", ".xlsx"]
+inspect_chain = ["rg"]
+
+[formats."text.generic"]
+module = "modules/web.md"
+extensions = [".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt", ".md"]
+inspect_chain = ["rg"]
+
+# Curated routing for console, game-engine, and packer targets
+[formats."console.binary"]
+module = "modules/consoles.md"
+inspect_chain = ["goblin", "rizin", "analyzeHeadless", "objdump", "WiiPy", "hactool"]
+
+[formats."console.rom"]
+module = "modules/consoles.md"
+inspect_chain = ["rizin", "analyzeHeadless", "binwalk", "7z"]
+
+[formats."bytecode.python"]
+module = "modules/bytecode.md"
+magic = ["cb000000", "420d0d0a"]
+extensions = [".pyc", ".pyo"]
+inspect_chain = ["marshal", "pycdc", "decompyle3"]
+
+[formats."bytecode.java"]
+module = "modules/bytecode.md"
+magic = ["cafebabe"]
+extensions = [".class", ".jar"]
+inspect_chain = ["javap", "cfr", "jadx"]
+
+[formats."game.il2cpp"]
+module = "modules/games.md"
+markers = ["global-metadata.dat", "libil2cpp.so"]
+inspect_chain = ["Il2CppDumper", "Cpp2IL", "analyzeHeadless"]
+
+[unpack_rules.upx]
+tool = "upx"
+magic = ["55505821"]
+cmd = ["upx", "-d", "-o", "{out}/upx_unpacked", "{path}"]
+
+[unpack_rules.jadx]
+tool = "jadx"
+extensions = [".apk", ".aab", ".dex"]
+cmd = ["jadx", "-d", "{out}/jadx", "--show-bad-code", "{path}"]
+
+[unpack_rules.apktool]
+tool = "apktool"
+extensions = [".apk", ".aab"]
+cmd = ["apktool", "d", "-f", "-o", "{out}/apktool", "{path}"]
+
+[unpack_rules.sevenzip]
+tool = "7z"
+extensions = [".7z", ".dmg", ".iso", ".wim", ".cab", ".msi", ".cpio", ".arj", ".z", ".lzh"]
+cmd = ["7z", "x", "-y", "-o{out}/7z_{stem}", "{path}"]
+
+[unpack_rules.blutter]
+tool = "blutter"
+extensions = [".so"]
+magic = ["f5f5dcdc"]
+cmd = ["blutter", "{path}", "{out}/blutter_{stem}"]
+
+[unpack_rules.hermes_dec]
+tool = "hermes-dec"
+magic = ["c61fbc03"]
+cmd = ["hbc-decompiler", "{path}", "{out}/{stem}.js"]
+
+[unpack_rules.wasm2wat]
+tool = "wasm2wat"
+extensions = [".wasm"]
+cmd = ["wasm2wat", "{path}", "-o", "{out}/{stem}.wat"]
+
+[unpack_rules.ilspycmd]
+tool = "ilspycmd"
+extensions = [".dll", ".exe"]
+cmd = ["ilspycmd", "-p", "-o", "{out}/cs_{stem}", "{path}"]
+
+[unpack_rules.tshark]
+tool = "tshark"
+extensions = [".pcap", ".pcapng", ".cap"]
+cmd = ["tshark", "-r", "{path}", "-T", "fields", "-e", "http.request.full_uri", "-e", "dns.qry.name", "-e", "tls.handshake.extensions_server_name"]
+
+[unpack_rules.binwalk]
+tool = "binwalk"
+extensions = [".bin", ".img", ".fw", ".rom"]
+cmd = ["binwalk", "-e", "-C", "{out}/binwalk_{stem}", "{path}"]
+
+[unpack_rules.unblob]
+tool = "unblob"
+extensions = [".bin", ".img", ".fw"]
+cmd = ["unblob", "-e", "{out}/unblob_{stem}", "{path}"]
+
+[scan_rules.die]
+default = true
+cmd = ["diec", "{path}"]
+
+[scan_rules.floss]
+default = true
+cmd = ["floss", "-q", "{path}"]
+
+[scan_rules.capa]
+default = true
+cmd = ["capa", "-q", "{path}"]
+
+[scan_rules.apkid]
+default = false
+extensions = [".apk", ".aab"]
+cmd = ["apkid", "{path}"]
+
+[scan_rules.checksec]
+default = true
+kinds = ["native.elf", "native.pe"]
+cmd = ["checksec", "--file", "{path}"]
+
+[scan_rules.wasm_objdump]
+default = false
+extensions = [".wasm"]
+cmd = ["wasm-objdump", "-x", "{path}"]
+
+[formats."packer.binary"]
+module = "modules/packers.md"
+magic = ["55505821", "4d45490c0b0a0b0e"]
+inspect_chain = ["upx", "7z", "binwalk", "unblob", "floss"]
+
+[formats."game.container"]
+module = "modules/games.md"
+magic = ["47445043", "49574144", "50574144", "5041434b", "53415243", "59617a30", "556e6974794653", "465753", "435753", "5a5753"]
+inspect_chain = ["deconstruct unpack", "7z", "FModel", "WiiPy"]

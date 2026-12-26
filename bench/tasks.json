@@ -1,0 +1,22 @@
+{
+  "gates": {
+    "max_skill_bytes": 4096,
+    "max_stdout_bytes": 6144,
+    "max_total_wall_ms": 30000
+  },
+  "tasks": [
+    "electron_ipc_sibling", "asar_pure_rust_extract", "web_sourcemap_recovery",
+    "go_marker_detection", "ps2_elf_architecture", "wii_dol_architecture",
+    "gcm_disc_detection", "psx_exe_detection", "psp_pbp_detection",
+    "xbox_xbe_detection", "n64_rom_detection", "nes_rom_detection",
+    "pyinstaller_extract", "python_pyc_index", "GameClient.class",
+    "classes.dex", "game.wasm", "bundle.zip", "ghidra_jsonl_xref",
+    "spill_cap_enforcement", "version_diff", "short_needle_fallback",
+    "one_shot_analyze", "contract_baseline_check_patch", "game.pck",
+    "game.wad", "asset.yaz0", "game.swf", "game_cws.swf", "decomp_plan",
+    "decompile_cmd", "patch_cmd", "hex_cmd", "bytes_cmd", "match_cmd",
+    "brute_cmd", "scan_cmd", "hook_cmd", "solve_cmd", "autopilot_free_functions",
+    "flags_cmd", "twins_cmd", "objdiff_cmd", "real_pe_windows",
+    "status_cmd", "website"
+  ]
+}

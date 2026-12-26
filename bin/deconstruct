@@ -1,0 +1,2155 @@
+#!/usr/bin/env python3
+"""deconstruct: zero-dependency indexed reverse engineering CLI.
+
+Subcommands:
+  doctor    Check host OS, Python/SQLite, and registry tools
+  probe     One-shot capped recon on a target without creating a workspace
+  triage    Hash target, detect kind/markers, create SHA-256-keyed workspace
+  unpack    Safely extract ZIP/ASAR/APK/IPA/source maps and optional deobfuscators
+  index     Populate SQLite FTS5 trigram index, symbols, stems, edges, schemas
+  query     Search symbols and strings with versioned sibling matching
+  slice     Bounded window around a match, line, or byte offset
+  xref      BFS caller/callee traversal plus matching string references
+  decompile Single-function source slice or on-demand decompiler, cached
+  diff      SQL diff of meta, artifacts, and symbols across two workspaces
+  claim     Add, list, or update seen/inferred/unknown ledger entries
+  status    Show workspace metadata, row counts, and claim summary
+"""
+
+from __future__ import annotations
+
+import argparse
+import bz2
+import collections
+import datetime
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+import lzma
+import marshal
+import os
+import platform
+import plistlib
+import re
+import shutil
+import sqlite3
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import types
+import zipfile
+from pathlib import Path
+from typing import Any
+
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
+
+try:
+    import lief
+except ImportError:
+    lief = None
+
+SCHEMA_VERSION = "1"
+DEFAULT_MAX_BYTES = 6144
+REPO_ROOT = Path(__file__).resolve().parent.parent
+REGISTRY_PATH = REPO_ROOT / "registry.toml"
+SIGNATURES_PATH = REPO_ROOT / "signatures.toml"
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+_SIGNATURES: dict[str, Any] | None = None
+
+PYINSTALLER_MAGIC = b"MEI\x0c\x0b\x0a\x0b\x0e"
+PYZ_MAGIC = b"PYZ\x00"
+UPX_MAGIC = b"UPX!"
+DEX_MAGIC = b"dex\n"
+PSX_MAGIC = b"PS-X EXE"
+PBP_MAGIC = b"\x00PBP"
+XBE_MAGIC = b"XBEH"
+HERMES_MAGIC = "c61fbc03"
+
+CPU_MAP: dict[str, dict[str, Any]] = {
+    "mips32": {"bits": 32, "endian": "little", "rizin": "mips", "ghidra": "MIPS:LE:32:default"},
+    "mips32_allegrex": {"bits": 32, "endian": "little", "rizin": "mips", "ghidra": "MIPS:LE:32:allegrex"},
+    "mips64_r5900": {"bits": 64, "endian": "little", "rizin": "mips", "ghidra": "MIPS:LE:64:R5900"},
+    "mips64": {"bits": 64, "endian": "big", "rizin": "mips", "ghidra": "MIPS:BE:64:default"},
+    "ppc32": {"bits": 32, "endian": "big", "rizin": "ppc", "ghidra": "PowerPC:BE:32:default"},
+    "ppc64": {"bits": 64, "endian": "big", "rizin": "ppc", "ghidra": "PowerPC:BE:64:default"},
+    "x86_32": {"bits": 32, "endian": "little", "rizin": "x86", "ghidra": "x86:LE:32:default"},
+    "x86_64": {"bits": 64, "endian": "little", "rizin": "x86", "ghidra": "x86:LE:64:default"},
+    "arm32": {"bits": 32, "endian": "little", "rizin": "arm", "ghidra": "ARM:LE:32:v7"},
+    "arm64": {"bits": 64, "endian": "little", "rizin": "arm", "ghidra": "AARCH64:LE:64:v8A"},
+    "sh4": {"bits": 32, "endian": "little", "rizin": "sh", "ghidra": "SuperH:LE:32:SH-4"},
+    "sh2": {"bits": 32, "endian": "big", "rizin": "sh", "ghidra": "SuperH:BE:32:SH-2"},
+    "m68k": {"bits": 32, "endian": "big", "rizin": "m68k", "ghidra": "68000:BE:32:default"},
+    "6502": {"bits": 8, "endian": "little", "rizin": "6502", "ghidra": ""},
+    "65816": {"bits": 16, "endian": "little", "rizin": "6502", "ghidra": ""},
+    "z80": {"bits": 8, "endian": "little", "rizin": "z80", "ghidra": ""},
+    "wasm": {"bits": 32, "endian": "little", "rizin": "wasm", "ghidra": ""},
+}
+
+SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv"}
+TEXT_EXTS = {
+    ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".map", ".html",
+    ".htm", ".css", ".xml", ".svg", ".py", ".go", ".rs", ".cs", ".java",
+    ".kt", ".c", ".cc", ".cpp", ".h", ".hpp", ".sh", ".ps1", ".yaml", ".yml",
+    ".toml", ".ini", ".cfg", ".conf", ".txt", ".md", ".plist", ".gradle",
+    ".properties", ".sql", ".proto", ".wat", ".wit", ".ps", ".swift", ".m",
+}
+JS_EXTS = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}
+ARCHIVE_EXTS = {".zip", ".apk", ".aab", ".ipa", ".jar", ".whl", ".egg", ".docx", ".xlsx", ".asar"}
+NATIVE_MAGICS = {
+    "7f454c46": "native.elf",
+    "4d5a": "native.pe",
+    "feedface": "native.macho",
+    "feedfacf": "native.macho",
+    "cefaedfe": "native.macho",
+    "cffaedfe": "native.macho",
+    "cafebabe": "native.macho",
+    "bebafeca": "native.macho",
+}
+
+ASCII_STR_RE = re.compile(rb"[\x20-\x7e]{5,240}")
+UTF16_STR_RE = re.compile(rb"(?:[\x20-\x7e]\x00){5,160}")
+FLUTTER_MAGIC = b"\xf5\xf5\xdc\xdc"
+HEX32_RE = re.compile(rb"^[0-9a-f]{32}$")
+HERMES_MAGIC = "c61fbc03"
+
+RE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("ipc", re.compile(r"""ipc(?:Main|Renderer)\.(?:handle|handleOnce|on|once|invoke|send|sendSync)\s*\(\s*['"`]([^'"`]{1,120})['"`]""")),
+    ("route", re.compile(r"""\b(?:app|router)\.(?:get|post|put|delete|patch|use|all)\s*\(\s*['"`]([^'"`]{1,160})['"`]""")),
+    ("fn", re.compile(r"""\b(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$-]{1,80})\s*\(""")),
+    ("class", re.compile(r"""\bclass\s+([A-Za-z_$][A-Za-z0-9_$]{1,80})\b""")),
+    ("export", re.compile(r"""\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]{1,80})\b""")),
+    ("py_def", re.compile(r"""^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]{1,80})\s*\(""", re.MULTILINE)),
+    ("py_cls", re.compile(r"""^\s*class\s+([A-Za-z_][A-Za-z0-9_]{1,80})\b""", re.MULTILINE)),
+    ("go_fn", re.compile(r"""^func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{1,80})\s*\(""", re.MULTILINE)),
+    ("rs_fn", re.compile(r"""\b(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]{1,80})\s*[<(]""")),
+    ("cs_fn", re.compile(r"""\b(?:public|private|protected|internal|static|async|void|Task)\b[^;{}]{0,80}\b([A-Za-z_][A-Za-z0-9_]{2,80})\s*\(""")),
+    ("url", re.compile(r"""https?://[A-Za-z0-9.~:/?#\[\]@!&'()*+,;=%-]{4,180}""")),
+]
+CALL_RE = re.compile(r"""\b([A-Za-z_$][A-Za-z0-9_$]{2,64})\s*\(""")
+CALL_STOP = {
+    "if", "for", "while", "switch", "catch", "function", "return", "typeof",
+    "sizeof", "require", "import", "export", "new", "from", "with", "await",
+    "print", "len", "str", "int", "float", "list", "dict", "set", "tuple",
+    "console", "Promise", "Array", "Object", "JSON", "Math", "Error", "self",
+}
+
+
+def _parse_toml_value(raw: str) -> Any:
+    raw = raw.strip()
+    if raw.startswith('"') and raw.endswith('"'):
+        return json.loads(raw)
+    if raw.startswith("'") and raw.endswith("'"):
+        return raw[1:-1]
+    if raw.startswith("[") and raw.endswith("]"):
+        inner = raw[1:-1].strip()
+        if not inner:
+            return []
+        items: list[Any] = []
+        buf: list[str] = []
+        quote: str | None = None
+        esc = False
+        for ch in inner:
+            if esc:
+                buf.append(ch)
+                esc = False
+            elif ch == "\\" and quote == '"':
+                buf.append(ch)
+                esc = True
+            elif quote:
+                buf.append(ch)
+                if ch == quote:
+                    quote = None
+            elif ch in ('"', "'"):
+                quote = ch
+                buf.append(ch)
+            elif ch == ",":
+                token = "".join(buf).strip()
+                if token:
+                    items.append(_parse_toml_value(token))
+                buf = []
+            else:
+                buf.append(ch)
+        token = "".join(buf).strip()
+        if token:
+            items.append(_parse_toml_value(token))
+        return items
+    if raw.lower() == "true":
+        return True
+    if raw.lower() == "false":
+        return False
+    try:
+        return int(raw)
+    except ValueError:
+        return raw
+
+
+def _strip_toml_comment(line: str) -> str:
+    quote: str | None = None
+    esc = False
+    for idx, ch in enumerate(line):
+        if esc:
+            esc = False
+            continue
+        if ch == "\\" and quote == '"':
+            esc = True
+            continue
+        if quote:
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+        elif ch == "#":
+            return line[:idx]
+    return line
+
+
+def _split_toml_key(section: str) -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    for ch in section:
+        if quote:
+            if ch == quote:
+                quote = None
+            else:
+                buf.append(ch)
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == ".":
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    parts.append("".join(buf).strip())
+    return parts
+
+
+def load_registry() -> dict[str, Any]:
+    if not REGISTRY_PATH.exists():
+        return {"tools": {}, "formats": {}}
+    if tomllib is not None:
+        with REGISTRY_PATH.open("rb") as fp:
+            return tomllib.load(fp)
+    data: dict[str, Any] = {}
+    current = data
+    for raw_line in REGISTRY_PATH.read_text(encoding="utf-8").splitlines():
+        line = _strip_toml_comment(raw_line).strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            node = data
+            for key in _split_toml_key(line[1:-1].strip()):
+                node = node.setdefault(key, {})
+            current = node
+            continue
+        if "=" in line:
+            key, val = line.split("=", 1)
+            current[key.strip().strip('"').strip("'")] = _parse_toml_value(val)
+    return data
+
+
+def cache_root() -> Path:
+    env = os.environ.get("DECONSTRUCT_HOME")
+    if env:
+        return Path(env).expanduser().resolve()
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    if xdg:
+        return (Path(xdg).expanduser() / "deconstruct").resolve()
+    return (Path.home() / ".cache" / "deconstruct").resolve()
+
+
+def resolve_ws(ws_arg: str) -> Path:
+    p = Path(ws_arg).expanduser()
+    if p.exists():
+        return p.resolve()
+    candidate = cache_root() / ws_arg
+    if candidate.exists():
+        return candidate.resolve()
+    raise FileNotFoundError(f"Workspace not found: {ws_arg}")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fp:
+        while True:
+            chunk = fp.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_dir(path: Path, max_files: int = 2000) -> str:
+    h = hashlib.sha256()
+    entries: list[str] = []
+    for root_dir, dirnames, filenames in os.walk(path):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for fn in sorted(filenames):
+            fp = Path(root_dir) / fn
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            entries.append(f"{fp.relative_to(path).as_posix()}:{st.st_size}")
+            if len(entries) >= max_files:
+                break
+        if len(entries) >= max_files:
+            break
+    h.update("\n".join(entries).encode("utf-8"))
+    return h.hexdigest()
+
+
+def _shrink_strings(val: Any, cap: int) -> Any:
+    if isinstance(val, str) and len(val) > cap:
+        return val[: max(0, cap - 15)] + "...[truncated]"
+    if isinstance(val, dict):
+        return {k: _shrink_strings(v, cap) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_shrink_strings(v, cap) for v in val]
+    return val
+
+
+def emit(
+    obj: dict[str, Any],
+    ws: Path | None = None,
+    cmd: str = "re",
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    offset: int = 0,
+    list_key: str | None = None,
+) -> None:
+    """Emit compact JSON <= max_bytes; spill the full payload to disk on overflow."""
+    max_bytes = max(512, int(max_bytes))
+    raw = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(raw) <= max_bytes:
+        sys.stdout.buffer.write(raw + b"\n")
+        sys.stdout.buffer.flush()
+        return
+
+    spill_dir = (ws / "spill") if ws is not None else (cache_root() / "spill")
+    spill_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(raw).hexdigest()[:12]
+    spill_path = spill_dir / f"{cmd}_{digest}.json"
+    spill_path.write_bytes(raw)
+
+    target_key = list_key
+    if target_key is None:
+        best_len = -1
+        for key, val in obj.items():
+            if isinstance(val, list) and len(val) > best_len:
+                target_key = key
+                best_len = len(val)
+
+    preview = dict(obj)
+    preview["truncated"] = True
+    preview["spill_path"] = str(spill_path)
+    preview["full_bytes"] = len(raw)
+    preview["max_bytes"] = max_bytes
+
+    if target_key and isinstance(obj.get(target_key), list):
+        full_list = obj[target_key]
+        preview["total_items"] = len(full_list)
+        lo, hi = 0, len(full_list)
+        best_payload: bytes | None = None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            cand = dict(preview)
+            cand[target_key] = full_list[:mid]
+            cand["returned_items"] = mid
+            cand["next_offset"] = offset + mid if mid < len(full_list) else None
+            encoded = json.dumps(cand, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            if len(encoded) <= max_bytes:
+                best_payload = encoded
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        if best_payload is not None:
+            sys.stdout.buffer.write(best_payload + b"\n")
+            sys.stdout.buffer.flush()
+            return
+
+    for str_cap in (512, 256, 128, 64, 32):
+        shrunk = _shrink_strings(preview, str_cap)
+        if target_key and isinstance(shrunk.get(target_key), list):
+            shrunk[target_key] = shrunk[target_key][:1]
+            shrunk["returned_items"] = len(shrunk[target_key])
+        encoded = json.dumps(shrunk, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(encoded) <= max_bytes:
+            sys.stdout.buffer.write(encoded + b"\n")
+            sys.stdout.buffer.flush()
+            return
+
+    minimal = {
+        "ok": obj.get("ok", True),
+        "truncated": True,
+        "spill_path": str(spill_path),
+        "full_bytes": len(raw),
+        "max_bytes": max_bytes,
+    }
+    sys.stdout.buffer.write(
+        json.dumps(minimal, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n"
+    )
+    sys.stdout.buffer.flush()
+
+
+def fail(
+    msg: str,
+    ws: Path | None = None,
+    cmd: str = "re",
+    extra: dict[str, Any] | None = None,
+    code: int = 1,
+) -> None:
+    payload: dict[str, Any] = {"ok": False, "error": msg}
+    if extra:
+        payload.update(extra)
+    emit(payload, ws=ws, cmd=cmd)
+    sys.exit(code)
+
+
+def check_trigram_support() -> bool:
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute("CREATE VIRTUAL TABLE t USING fts5(x, tokenize='trigram')")
+        return True
+    except sqlite3.OperationalError:
+        return False
+    finally:
+        conn.close()
+
+
+def open_db(ws: Path, readonly: bool = False) -> sqlite3.Connection:
+    db_path = ws / "index.db"
+    if readonly:
+        if not db_path.exists():
+            raise FileNotFoundError(f"No index in workspace: {ws}; run index first")
+        conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        return conn
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS artifacts ("
+        "path TEXT PRIMARY KEY, kind TEXT, size INTEGER, sha256 TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS symbols ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, artifact TEXT, name TEXT, "
+        "stem TEXT, addr TEXT, size INTEGER, kind TEXT)"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sym_stem ON symbols(stem)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sym_name ON symbols(name)")
+    conn.execute("CREATE TABLE IF NOT EXISTS edges (src_sym TEXT, dst_sym TEXT, kind TEXT)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src_sym)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst_sym)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS claims ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT, claim TEXT, "
+        "evidence TEXT, cmd TEXT, created_at TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS decompile_cache ("
+        "sym TEXT PRIMARY KEY, backend TEXT, body TEXT, updated_at TEXT)"
+    )
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='strings_fts'"
+    ).fetchone()
+    if not exists:
+        tok = "trigram" if check_trigram_support() else "unicode61"
+        conn.execute(
+            f"CREATE VIRTUAL TABLE strings_fts USING fts5(artifact, loc, text, tokenize='{tok}')"
+        )
+        set_meta(conn, "fts_tokenizer", tok)
+    set_meta(conn, "schema_version", SCHEMA_VERSION)
+    conn.commit()
+    return conn
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: Any) -> None:
+    sval = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"))
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, sval),
+    )
+
+
+def get_meta(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def normalize_stem(name: str) -> str:
+    """Strip version/revision suffixes so versioned siblings share a stem."""
+    s = name.strip()
+    if not s:
+        return ""
+    prev = None
+    while s != prev:
+        prev = s
+        s = re.sub(r"[.:/_-]?v\d+[a-z0-9]*$", "", s, flags=re.IGNORECASE)
+        s = re.sub(
+            r"[.:/_-]?(?:alpha|beta|rc|rev|next|new|old|legacy|preview|final)\d*$",
+            "",
+            s,
+            flags=re.IGNORECASE,
+        )
+        s = re.sub(r"[.:/_-]\d+$", "", s)
+    s = re.sub(r"(?<=[a-zA-Z])V\d+$", "", s)
+    s = re.sub(r"(?<=[a-zA-Z]{2})\d+$", "", s)
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s)
+    return re.sub(r"[^a-zA-Z0-9]+", "", s).lower()
+
+
+def _scan_flutter_hashes(path: Path) -> list[str]:
+    hashes: list[str] = []
+    seen: set[str] = set()
+    overlap = 64
+    prev = b""
+    try:
+        with path.open("rb") as fp:
+            while True:
+                chunk = fp.read(1 << 20)
+                if not chunk:
+                    break
+                buf = prev + chunk
+                idx = 0
+                while True:
+                    pos = buf.find(FLUTTER_MAGIC, idx)
+                    if pos == -1:
+                        break
+                    cand = buf[pos + 20 : pos + 52]
+                    if len(cand) == 32 and HEX32_RE.match(cand):
+                        h = cand.decode("ascii")
+                        if h not in seen:
+                            seen.add(h)
+                            hashes.append(h)
+                    idx = pos + 4
+                prev = buf[-overlap:]
+    except OSError:
+        pass
+    return hashes
+
+
+def detect_kind(target: Path, reg: dict[str, Any]) -> dict[str, Any]:
+    secondary: list[str] = []
+    notes: list[str] = []
+    flutter_hashes: list[str] = []
+    magic_hex = ""
+
+    if target.is_dir():
+        names: set[str] = set()
+        rel_samples: list[str] = []
+        for root_dir, dirnames, filenames in os.walk(target):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for d in dirnames:
+                names.add(d)
+                rel = (Path(root_dir) / d).relative_to(target).as_posix()
+                if len(rel_samples) < 500:
+                    rel_samples.append(rel)
+            for fn in filenames:
+                names.add(fn)
+                rel = (Path(root_dir) / fn).relative_to(target).as_posix()
+                if len(rel_samples) < 500:
+                    rel_samples.append(rel)
+                if fn == "libapp.so":
+                    flutter_hashes.extend(_scan_flutter_hashes(Path(root_dir) / fn))
+            if len(names) > 2000:
+                break
+
+        kind = "text.generic"
+        if "app.asar" in names or "electron.asar" in names or "electron.exe" in names:
+            kind = "bundle.electron"
+        elif "libflutter.so" in names or "libapp.so" in names or "flutter_assets" in names:
+            kind = "mobile.flutter"
+        elif "AndroidManifest.xml" in names or "classes.dex" in names:
+            kind = "mobile.apk"
+        elif "Info.plist" in names and any(r.endswith(".app") for r in rel_samples):
+            kind = "mobile.ipa"
+        elif any(n.endswith(".map") or n.endswith(".js") or n.endswith(".mjs") for n in names):
+            kind = "bundle.web"
+        if flutter_hashes:
+            notes.append(f"flutter_snapshot_hashes={len(set(flutter_hashes))}")
+        fmt = reg.get("formats", {}).get(kind, {})
+        return {
+            "kind": kind,
+            "magic_hex": "",
+            "recommended_module": fmt.get("module", "modules/web.md"),
+            "secondary_modules": sorted(set(secondary)),
+            "flutter_snapshot_hashes": sorted(set(flutter_hashes)),
+            "notes": notes,
+            "markers": sorted(n for n in names if n in {
+                "app.asar", "electron.exe", "libflutter.so", "libapp.so",
+                "AndroidManifest.xml", "classes.dex", "Info.plist", "flutter_assets",
+            }),
+        }
+
+    with target.open("rb") as fp:
+        head = fp.read(64)
+    magic_hex = head.hex()
+    ext = target.suffix.lower()
+
+    kind = "text.generic"
+    for prefix, fmt_kind in NATIVE_MAGICS.items():
+        if magic_hex.startswith(prefix):
+            kind = fmt_kind
+            break
+    else:
+        if magic_hex.startswith("0061736d"):
+            kind = "native.wasm"
+        elif magic_hex.startswith("53514c69746520666f726d6174203300"):
+            kind = "data.sqlite"
+        elif magic_hex.startswith("62706c6973743030"):
+            kind = "data.plist"
+        elif magic_hex.startswith(HERMES_MAGIC):
+            kind = "mobile.hermes"
+        elif magic_hex.startswith("504b0304") or magic_hex.startswith("504b0506"):
+            if ext in (".apk", ".aab"):
+                kind = "mobile.apk"
+            elif ext == ".ipa":
+                kind = "mobile.ipa"
+            else:
+                kind = "archive.zip"
+                try:
+                    with zipfile.ZipFile(target, "r") as zf:
+                        znames = zf.namelist()[:500]
+                        if "AndroidManifest.xml" in znames:
+                            kind = "mobile.apk"
+                        elif any(n.startswith("Payload/") and n.endswith("Info.plist") for n in znames):
+                            kind = "mobile.ipa"
+                except (zipfile.BadZipFile, OSError):
+                    pass
+        elif ext == ".asar":
+            kind = "bundle.electron"
+        elif ext == ".map":
+            kind = "text.source_map"
+        elif ext in JS_EXTS or ext == ".html":
+            kind = "bundle.web"
+        elif ext in (".sqlite", ".sqlite3", ".db"):
+            kind = "data.sqlite"
+        elif ext == ".plist":
+            kind = "data.plist"
+        elif ext in (".apk", ".aab"):
+            kind = "mobile.apk"
+        elif ext == ".ipa":
+            kind = "mobile.ipa"
+        elif ext == ".zip":
+            kind = "archive.zip"
+
+    try:
+        sample_size = min(target.stat().st_size, 2 * 1024 * 1024)
+        with target.open("rb") as fp:
+            sample = fp.read(sample_size)
+    except OSError:
+        sample = b""
+
+    if kind in ("native.elf", "native.pe", "native.macho"):
+        if b"Go buildinf" in sample or b"runtime.goexit" in sample or b"go.buildid" in sample:
+            secondary.append("modules/go_rust.md")
+            notes.append("Go runtime marker")
+        if b"rustc/" in sample or b"_ZN4core" in sample or b"RUST_BACKTRACE" in sample:
+            secondary.append("modules/go_rust.md")
+            notes.append("Rust runtime marker")
+        if b"BSJB" in sample or b"mscorlib" in sample:
+            secondary.append("modules/dotnet.md")
+            notes.append(".NET CLR marker")
+        if b"libflutter.so" in sample or FLUTTER_MAGIC in sample:
+            secondary.append("modules/mobile.md")
+            flutter_hashes = _scan_flutter_hashes(target)
+            if flutter_hashes:
+                notes.append("Flutter Dart snapshot")
+        if b"libhermes.so" in sample:
+            secondary.append("modules/mobile.md")
+            notes.append("Hermes marker")
+    elif kind == "bundle.web" and b"sourceMappingURL" in sample:
+        notes.append("sourceMappingURL referenced")
+
+    if kind in ("bundle.electron", "mobile.flutter", "mobile.apk", "mobile.ipa", "data.sqlite", "data.plist", "archive.zip"):
+        secondary.append("modules/data.md")
+    if kind in ("native.wasm", "bundle.web", "text.source_map", "text.generic"):
+        fmt = reg.get("formats", {}).get(kind, {})
+    else:
+        fmt = reg.get("formats", {}).get(kind, {})
+    return {
+        "kind": kind,
+        "magic_hex": magic_hex[:32],
+        "recommended_module": fmt.get("module", "modules/web.md"),
+        "secondary_modules": sorted(set(secondary)),
+        "flutter_snapshot_hashes": sorted(set(flutter_hashes)),
+        "notes": notes,
+        "markers": [m for m in ("Go buildinf", "rustc/", "BSJB", "libflutter.so", "libhermes.so", "sourceMappingURL") if m.encode() in sample],
+    }
+
+
+def cmd_doctor(args: argparse.Namespace) -> None:
+    reg = load_registry()
+    sys_name = platform.system().lower()
+    os_key = "darwin" if sys_name == "darwin" else ("windows" if sys_name == "windows" else "linux")
+    tools_out: list[dict[str, Any]] = []
+    for name, spec in reg.get("tools", {}).items():
+        kind = spec.get("kind", "cli")
+        if kind == "python":
+            available = (lief is not None) if name == "lief" else False
+            location = getattr(lief, "__file__", None) if available else None
+        else:
+            found = shutil.which(name)
+            available = found is not None
+            location = found
+        tools_out.append({
+            "tool": name,
+            "kind": kind,
+            "available": available,
+            "path": location,
+            "install": spec.get(f"install_{os_key}", ""),
+        })
+    emit(
+        {
+            "ok": True,
+            "name": "deconstruct",
+            "os": os_key,
+            "arch": platform.machine(),
+            "python": platform.python_version(),
+            "sqlite_version": sqlite3.sqlite_version,
+            "fts5_trigram": check_trigram_support(),
+            "tomllib_stdlib": tomllib is not None,
+            "cache_root": str(cache_root()),
+            "tools_available": sum(1 for t in tools_out if t["available"]),
+            "tools_total": len(tools_out),
+            "tools": tools_out,
+        },
+        cmd="doctor",
+        max_bytes=args.max_bytes,
+        list_key="tools",
+    )
+
+
+def _quick_strings(path: Path, limit: int = 120) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    try:
+        with path.open("rb") as fp:
+            chunk = fp.read(512 * 1024)
+        for m in ASCII_STR_RE.finditer(chunk):
+            s = m.group(0).decode("ascii", errors="ignore").strip()
+            if 5 <= len(s) <= 180 and s not in seen:
+                seen.add(s)
+                out.append(s)
+                if len(out) >= limit:
+                    break
+    except OSError:
+        pass
+    return out
+
+
+def cmd_probe(args: argparse.Namespace) -> None:
+    target = Path(args.target).expanduser().resolve()
+    if not target.exists():
+        fail(f"Target not found: {target}", cmd="probe")
+    reg = load_registry()
+    info = detect_kind(target, reg)
+    result: dict[str, Any] = {
+        "ok": True,
+        "target": str(target),
+        "size": target.stat().st_size if target.is_file() else -1,
+        **info,
+    }
+    if target.is_file():
+        result["sha256"] = sha256_file(target)
+        magic = info["magic_hex"]
+        if any(magic.startswith(p) for p in NATIVE_MAGICS):
+            syms = _index_native_cli_fallback(target, target.name, limit=120)
+            result["symbol_sample"] = [{"name": s[1], "addr": s[3], "kind": s[5]} for s in syms[:40]]
+            result["strings_sample"] = _quick_strings(target, 100)
+        elif target.suffix.lower() in TEXT_EXTS or target.stat().st_size < 256 * 1024:
+            result["strings_sample"] = _quick_strings(target, 100)
+    emit(result, cmd="probe", max_bytes=args.max_bytes, list_key="strings_sample")
+
+
+def _copy_target(src: Path, dst: Path) -> str:
+    if dst.exists():
+        return "cached"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_file():
+        if platform.system().lower() == "darwin" and shutil.which("cp"):
+            cp_res = subprocess.run(["cp", "-c", str(src), str(dst)], capture_output=True)
+            if cp_res.returncode == 0:
+                return "apfs_clone"
+        try:
+            os.link(src, dst)
+            return "hardlink"
+        except OSError:
+            shutil.copy2(src, dst)
+            return "copy"
+    if platform.system().lower() == "darwin" and shutil.which("cp"):
+        cp_res = subprocess.run(["cp", "-cR", str(src), str(dst)], capture_output=True)
+        if cp_res.returncode == 0:
+            return "apfs_clone"
+    shutil.copytree(
+        src, dst, symlinks=True,
+        ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules"),
+    )
+    return "copy"
+
+
+def cmd_triage(args: argparse.Namespace) -> None:
+    target = Path(args.target).expanduser().resolve()
+    if not target.exists():
+        fail(f"Target not found: {target}", cmd="triage")
+    reg = load_registry()
+    if target.is_file():
+        digest = sha256_file(target)
+        size = target.stat().st_size
+    else:
+        digest = sha256_dir(target)
+        size = sum(
+            (Path(r) / f).stat().st_size
+            for r, ds, fs in os.walk(target)
+            for f in fs
+            if (Path(r) / f).exists() and not (Path(r) / f).is_symlink()
+        )
+    ws = cache_root() / digest[:16]
+    ws.mkdir(parents=True, exist_ok=True)
+    (ws / "extracted").mkdir(exist_ok=True)
+    (ws / "spill").mkdir(exist_ok=True)
+    target_copy = ws / "target" / target.name
+    if args.no_copy:
+        copy_mode = "reference_only"
+        stored_path = str(target)
+    else:
+        copy_mode = _copy_target(target, target_copy)
+        stored_path = str(target_copy)
+    info = detect_kind(target, reg)
+    conn = open_db(ws)
+    try:
+        for key, val in [
+            ("source_path", str(target)),
+            ("target_path", stored_path),
+            ("target_name", target.name),
+            ("is_dir", "1" if target.is_dir() else "0"),
+            ("sha256", digest),
+            ("size", str(size)),
+            ("kind", info["kind"]),
+            ("recommended_module", info["recommended_module"]),
+            ("secondary_modules", info["secondary_modules"]),
+            ("copy_mode", copy_mode),
+            ("markers", info["markers"]),
+        ]:
+            set_meta(conn, key, val)
+        if info["flutter_snapshot_hashes"]:
+            set_meta(conn, "flutter_snapshot_hashes", info["flutter_snapshot_hashes"])
+        conn.commit()
+    finally:
+        conn.close()
+    emit(
+        {
+            "ok": True,
+            "workspace": str(ws),
+            "workspace_id": digest[:16],
+            "sha256": digest,
+            "size": size,
+            "kind": info["kind"],
+            "magic_hex": info["magic_hex"],
+            "recommended_module": info["recommended_module"],
+            "secondary_modules": info["secondary_modules"],
+            "copy_mode": copy_mode,
+            "flutter_snapshot_hashes": info["flutter_snapshot_hashes"],
+            "markers": info["markers"],
+            "notes": info["notes"],
+        },
+        ws=ws,
+        cmd="triage",
+        max_bytes=args.max_bytes,
+    )
+
+
+def _inside(root: Path, candidate: Path) -> bool:
+    root_res = root.resolve()
+    cand_res = candidate.resolve()
+    return cand_res == root_res or str(cand_res).startswith(str(root_res) + os.sep)
+
+
+def _safe_extract_zip(zip_path: Path, out_dir: Path) -> int:
+    count = 0
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for member in zf.infolist():
+            dest = out_dir / member.filename
+            if not _inside(out_dir, dest):
+                continue
+            if member.is_dir():
+                dest.mkdir(parents=True, exist_ok=True)
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member, "r") as src, dest.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            count += 1
+    return count
+
+
+def _extract_asar_python(asar_path: Path, out_dir: Path) -> tuple[bool, int, str]:
+    """Extract an Electron ASAR archive using only the Python stdlib."""
+    try:
+        with asar_path.open("rb") as fp:
+            head = fp.read(8)
+            if len(head) < 8:
+                return False, 0, "ASAR header too short"
+            first, header_size = struct.unpack_from("<II", head, 0)
+            if header_size <= 4 or header_size > 256 * 1024 * 1024:
+                return False, 0, "Invalid ASAR header size"
+            blob = fp.read(header_size)
+    except OSError as exc:
+        return False, 0, str(exc)
+
+    body = blob[4:] if first >= 4 else blob
+    body = body.rstrip(b"\x00")
+    try:
+        header = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        decoder = json.JSONDecoder()
+        start = blob.find(b"{")
+        if start == -1:
+            return False, 0, "ASAR header JSON not found"
+        try:
+            header, _ = decoder.raw_decode(blob[start:].decode("utf-8", errors="replace"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return False, 0, f"ASAR header parse failed: {exc}"
+
+    data_base = 8 + header_size
+    count = 0
+    out_res = out_dir.resolve()
+    try:
+        with asar_path.open("rb") as fp:
+            def walk(node: dict[str, Any], prefix: Path) -> None:
+                nonlocal count
+                for name, entry in node.get("files", {}).items():
+                    if not isinstance(entry, dict) or not name:
+                        continue
+                    dest = prefix / name
+                    if not _inside(out_dir, dest):
+                        continue
+                    if "files" in entry:
+                        dest.mkdir(parents=True, exist_ok=True)
+                        walk(entry, dest)
+                    elif "offset" in entry and "size" in entry and not entry.get("unpacked"):
+                        offset = int(entry["offset"])
+                        size = int(entry["size"])
+                        if size > 256 * 1024 * 1024:
+                            continue
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        fp.seek(data_base + offset)
+                        remaining = size
+                        with dest.open("wb") as dst:
+                            while remaining > 0:
+                                chunk = fp.read(min(remaining, 1 << 20))
+                                if not chunk:
+                                    break
+                                dst.write(chunk)
+                                remaining -= len(chunk)
+                        count += 1
+            walk(header, out_res)
+    except (OSError, ValueError) as exc:
+        return False, count, str(exc)
+    return True, count, ""
+
+
+def _run_asar_extract(asar_path: Path, dest_dir: Path) -> tuple[bool, int, str]:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if shutil.which("asar"):
+        r = subprocess.run(
+            ["asar", "extract", str(asar_path), str(dest_dir)],
+            capture_output=True, text=True, timeout=300,
+        )
+        if r.returncode == 0:
+            return True, sum(1 for _ in dest_dir.rglob("*") if _.is_file()), ""
+        return False, 0, (r.stderr or r.stdout).strip()[:300]
+    ok, n, err = _extract_asar_python(asar_path, dest_dir)
+    if ok and n > 0:
+        return True, n, ""
+    if shutil.which("npx"):
+        r = subprocess.run(
+            ["npx", "--yes", "@electron/asar", "extract", str(asar_path), str(dest_dir)],
+            capture_output=True, text=True, timeout=300,
+        )
+        if r.returncode == 0:
+            return True, sum(1 for _ in dest_dir.rglob("*") if _.is_file()), ""
+        return False, 0, (r.stderr or r.stdout).strip()[:300]
+    return False, 0, err or "No ASAR extractor available"
+
+
+def _extract_source_map(map_path: Path, out_dir: Path) -> int:
+    try:
+        data = json.loads(map_path.read_text(encoding="utf-8", errors="replace"))
+    except (json.JSONDecodeError, OSError):
+        return 0
+    sources = data.get("sources")
+    contents = data.get("sourcesContent")
+    if not isinstance(sources, list) or not isinstance(contents, list):
+        return 0
+    count = 0
+    for src_name, content in zip(sources, contents):
+        if not isinstance(src_name, str) or not isinstance(content, str):
+            continue
+        clean = re.sub(r"^[a-zA-Z]+://", "", src_name).lstrip("/").replace("\\", "/")
+        parts = [p for p in clean.split("/") if p and p not in (".", "..")]
+        if not parts:
+            parts = [f"source{count}.js"]
+        dest = out_dir.joinpath(*parts)
+        if not _inside(out_dir, dest):
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+        count += 1
+    return count
+
+
+def cmd_unpack(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    conn = open_db(ws)
+    try:
+        target_str = get_meta(conn, "target_path")
+        kind = get_meta(conn, "kind", "text.generic") or "text.generic"
+    finally:
+        conn.close()
+    if not target_str:
+        fail("Workspace missing target_path metadata; run triage first", ws=ws, cmd="unpack")
+    target = Path(target_str)
+    out_dir = ws / "extracted"
+    out_dir.mkdir(exist_ok=True)
+    actions: list[dict[str, Any]] = []
+    errors: list[str] = []
+    tool_pref = args.tool
+
+    if target.is_file():
+        candidates = [target]
+    else:
+        candidates = []
+        for r, ds, fs in os.walk(target):
+            ds[:] = [d for d in ds if d not in SKIP_DIRS]
+            for fn in fs:
+                candidates.append(Path(r) / fn)
+
+    for p in candidates:
+        if p.suffix.lower() == ".asar" and tool_pref in ("auto", "asar"):
+            ok, n, msg = _run_asar_extract(p, out_dir / p.stem)
+            actions.append({"action": "asar_extract", "file": p.name, "files": n, "ok": ok})
+            if not ok:
+                errors.append(f"asar({p.name}): {msg}")
+
+    for p in candidates:
+        ext = p.suffix.lower()
+        if ext == ".apk" or ext == ".aab":
+            if tool_pref in ("jadx", "apktool"):
+                exe = shutil.which(tool_pref)
+                if not exe:
+                    errors.append(f"{tool_pref} requested but not installed")
+                else:
+                    cmd = [exe, "-d", str(out_dir / tool_pref), str(p)] if tool_pref == "jadx" else [exe, "d", "-f", "-o", str(out_dir / tool_pref), str(p)]
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                    actions.append({"action": tool_pref, "file": p.name, "ok": r.returncode == 0})
+                    if r.returncode != 0:
+                        errors.append(f"{tool_pref}({p.name}): {(r.stderr or r.stdout).strip()[:300]}")
+                    continue
+        if ext in ARCHIVE_EXTS and ext != ".asar" and tool_pref in ("auto", "unzip"):
+            try:
+                n = _safe_extract_zip(p, out_dir / p.stem)
+                actions.append({"action": "zip_extract", "file": p.name, "files": n, "ok": True})
+            except (zipfile.BadZipFile, OSError) as exc:
+                errors.append(f"zip({p.name}): {exc}")
+
+    if target.is_file() and tool_pref in ("auto", "unzip"):
+        with target.open("rb") as fp:
+            magic = fp.read(6)
+        decompressors = [(b"\x1f\x8b", gzip.open, ".gz"), (b"BZh", bz2.open, ".bz2"), (b"\xfd7zXZ", lzma.open, ".xz")]
+        for sig, opener, suffix in decompressors:
+            if magic.startswith(sig):
+                dest = out_dir / (target.name + suffix + "_decompressed")
+                try:
+                    with opener(target, "rb") as src, dest.open("wb") as dst:
+                        shutil.copyfileobj(src, dst, 1 << 20)
+                    actions.append({"action": "decompress", "file": target.name, "ok": True})
+                except OSError as exc:
+                    errors.append(f"decompress({target.name}): {exc}")
+                break
+
+    map_sources = [p for p in candidates if p.suffix.lower() == ".map"]
+    for r, ds, fs in os.walk(out_dir):
+        ds[:] = [d for d in ds if d not in SKIP_DIRS]
+        for fn in fs:
+            if fn.endswith(".map"):
+                map_sources.append(Path(r) / fn)
+    map_files = 0
+    for mp in map_sources:
+        n = _extract_source_map(mp, out_dir / "sourcemap_src")
+        if n > 0:
+            map_files += n
+            actions.append({"action": "sourcemap_extract", "file": mp.name, "files": n, "ok": True})
+
+    if tool_pref == "webcrack" or (tool_pref == "auto" and kind == "bundle.web" and shutil.which("webcrack")):
+        wc = shutil.which("webcrack")
+        if not wc and tool_pref == "webcrack":
+            errors.append("webcrack requested but not installed")
+        elif wc:
+            for p in candidates:
+                if p.suffix.lower() in (".js", ".mjs", ".cjs") and p.stat().st_size <= 25 * 1024 * 1024:
+                    dest = out_dir / "webcrack" / p.stem
+                    dest.mkdir(parents=True, exist_ok=True)
+                    r = subprocess.run([wc, str(p), "-o", str(dest)], capture_output=True, text=True, timeout=300)
+                    actions.append({"action": "webcrack", "file": p.name, "ok": r.returncode == 0})
+                    if r.returncode != 0:
+                        errors.append(f"webcrack({p.name}): {(r.stderr or r.stdout).strip()[:300]}")
+
+    total_files = total_bytes = 0
+    for r, ds, fs in os.walk(out_dir):
+        for fn in fs:
+            try:
+                total_bytes += (Path(r) / fn).stat().st_size
+                total_files += 1
+            except OSError:
+                pass
+    emit(
+        {
+            "ok": True,
+            "workspace": str(ws),
+            "kind": kind,
+            "extracted_files": total_files,
+            "extracted_bytes": total_bytes,
+            "sourcemap_files_recovered": map_files,
+            "actions": actions,
+            "errors": errors,
+        },
+        ws=ws,
+        cmd="unpack",
+        max_bytes=args.max_bytes,
+        list_key="actions",
+    )
+
+
+def _index_native_lief(path: Path, rel: str) -> tuple[list[tuple], list[tuple]]:
+    syms: list[tuple] = []
+    edges: list[tuple] = []
+    if lief is None:
+        return syms, edges
+    try:
+        with path.open("rb") as fp:
+            mhex = fp.read(4).hex()
+        if mhex in ("cafebabe", "bebafeca", "feedface", "feedfacf", "cefaedfe", "cffaedfe"):
+            parsed = lief.MachO.parse(str(path))
+            binaries = list(parsed) if parsed is not None else []
+        else:
+            b = lief.parse(str(path))
+            binaries = [b] if b is not None else []
+    except Exception:
+        return syms, edges
+    for b in binaries:
+        if b is None:
+            continue
+        for s in getattr(b, "symbols", []) or []:
+            name = getattr(s, "name", "")
+            if name:
+                syms.append((rel, name, normalize_stem(name), hex(getattr(s, "value", 0) or 0), int(getattr(s, "size", 0) or 0), "native_sym"))
+        for imp in getattr(b, "imported_functions", []) or []:
+            iname = getattr(imp, "name", None) if not isinstance(imp, str) else imp
+            if iname:
+                syms.append((rel, iname, normalize_stem(iname), "", 0, "native_import"))
+        for exp in getattr(b, "exported_functions", []) or []:
+            ename = getattr(exp, "name", None) if not isinstance(exp, str) else exp
+            if ename:
+                syms.append((rel, ename, normalize_stem(ename), "", 0, "native_export"))
+        for lib in getattr(b, "libraries", []) or []:
+            lname = lib.name if hasattr(lib, "name") else str(lib)
+            if lname:
+                edges.append((rel, lname, "links_lib"))
+    return syms[:25000], edges[:5000]
+
+
+def _index_native_cli_fallback(path: Path, rel: str, limit: int = 20000) -> list[tuple]:
+    syms: list[tuple] = []
+    if shutil.which("rz-bin"):
+        r = subprocess.run(["rz-bin", "-sj", str(path)], capture_output=True, text=True, timeout=120)
+        if r.returncode == 0 and r.stdout.strip():
+            try:
+                data = json.loads(r.stdout)
+                items = data if isinstance(data, list) else data.get("symbols", [])
+                for it in items[:limit]:
+                    name = it.get("realname") or it.get("name") or ""
+                    if name:
+                        vaddr = it.get("vaddr", 0)
+                        size = it.get("size", 0)
+                        syms.append((rel, name, normalize_stem(name), hex(int(vaddr)) if vaddr else "", int(size or 0), "native_sym"))
+                if syms:
+                    return syms
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+    if shutil.which("nm"):
+        r = subprocess.run(["nm", "-P", str(path)], capture_output=True, text=True, timeout=120)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines()[:limit]:
+                parts = line.split()
+                if len(parts) >= 2:
+                    name = parts[0]
+                    addr = f"0x{parts[2]}" if len(parts) >= 3 and re.fullmatch(r"[0-9a-fA-F]+", parts[2]) else ""
+                    size = int(parts[3], 16) if len(parts) >= 4 and re.fullmatch(r"[0-9a-fA-F]+", parts[3]) else 0
+                    syms.append((rel, name, normalize_stem(name), addr, size, "nm_" + parts[1]))
+            if syms:
+                return syms
+    if shutil.which("readelf"):
+        r = subprocess.run(["readelf", "-sW", str(path)], capture_output=True, text=True, timeout=120)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines()[:limit]:
+                parts = line.split()
+                if len(parts) >= 8 and parts[0].endswith(":"):
+                    addr = f"0x{parts[1]}" if not re.fullmatch(r"0+", parts[1]) else ""
+                    size = int(parts[2]) if parts[2].isdigit() else 0
+                    name = parts[7]
+                    syms.append((rel, name, normalize_stem(name), addr, size, "elf_" + parts[3].lower()))
+    return syms
+
+
+def _extract_binary_strings(path: Path, rel: str, limit: int = 8000) -> list[tuple]:
+    rows: list[tuple] = []
+    seen: set[str] = set()
+    offset = 0
+    try:
+        with path.open("rb") as fp:
+            while len(rows) < limit:
+                chunk = fp.read(1 << 20)
+                if not chunk:
+                    break
+                for m in ASCII_STR_RE.finditer(chunk):
+                    s = m.group(0).decode("ascii", errors="ignore").strip()
+                    if len(s) >= 5 and s not in seen:
+                        seen.add(s)
+                        rows.append((rel, hex(offset + m.start()), s))
+                    if len(rows) >= limit:
+                        break
+                if len(rows) < limit:
+                    for m in UTF16_STR_RE.finditer(chunk):
+                        s = m.group(0).decode("utf-16le", errors="ignore").strip()
+                        if len(s) >= 5 and s not in seen:
+                            seen.add(s)
+                            rows.append((rel, hex(offset + m.start()), s))
+                        if len(rows) >= limit:
+                            break
+                offset += len(chunk)
+    except OSError:
+        pass
+    return rows
+
+
+def _index_sqlite_schema(path: Path, rel: str) -> tuple[list[tuple], list[tuple]]:
+    syms: list[tuple] = []
+    strs: list[tuple] = []
+    try:
+        src = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        try:
+            for otype, name, _tbl, sql in src.execute(
+                "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name IS NOT NULL"
+            ):
+                syms.append((rel, name, normalize_stem(name), "", 0, f"sqlite_{otype}"))
+                if sql:
+                    strs.append((rel, f"schema:{otype}:{name}", sql[:4000]))
+        finally:
+            src.close()
+    except sqlite3.Error:
+        pass
+    return syms, strs
+
+
+def _index_plist(path: Path, rel: str) -> list[tuple]:
+    try:
+        with path.open("rb") as fp:
+            obj = plistlib.load(fp)
+        txt = json.dumps(obj, default=str, ensure_ascii=False)
+        return [(rel, f"plist:{i}", txt[i : i + 1000]) for i in range(0, min(len(txt), 40000), 1000)]
+    except Exception:
+        return []
+
+
+def _index_text_file(path: Path, rel: str, include_strings: bool) -> tuple[list[tuple], list[tuple], list[tuple]]:
+    syms: list[tuple] = []
+    edges: list[tuple] = []
+    strs: list[tuple] = []
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return syms, edges, strs
+
+    if include_strings:
+        lines = content.splitlines()
+        if len(lines) <= 20 and len(content) > 2000:
+            for pos in range(0, min(len(content), 2_000_000), 800):
+                strs.append((rel, f"char:{pos}", content[pos : pos + 860]))
+        else:
+            for ln_no, line in enumerate(lines[:50000], start=1):
+                s = line.strip()
+                if s:
+                    strs.append((rel, f"L{ln_no}", s[:2000]))
+
+    seen_syms: set[tuple[str, str]] = set()
+    defined_fns: list[tuple[int, str]] = []
+    ext = path.suffix.lower()
+    for kind, pat in RE_PATTERNS:
+        if kind in ("py_def", "py_cls") and ext != ".py":
+            continue
+        if kind == "go_fn" and ext != ".go":
+            continue
+        if kind == "rs_fn" and ext != ".rs":
+            continue
+        if kind == "cs_fn" and ext != ".cs":
+            continue
+        for m in pat.finditer(content):
+            name = m.group(1) if pat.groups else m.group(0)
+            if not name or len(name) > 180:
+                continue
+            key = (kind, name)
+            if key in seen_syms:
+                continue
+            seen_syms.add(key)
+            line_no = content.count("\n", 0, m.start()) + 1
+            syms.append((rel, name, normalize_stem(name), f"L{line_no}", 0, kind))
+            if kind in ("fn", "export", "py_def", "go_fn", "rs_fn", "cs_fn"):
+                defined_fns.append((m.start(), name))
+            if len(syms) >= 5000:
+                break
+
+    defined_fns.sort()
+    for idx, (start_pos, fn_name) in enumerate(defined_fns[:400]):
+        end_pos = defined_fns[idx + 1][0] if idx + 1 < len(defined_fns) else min(len(content), start_pos + 3000)
+        body = content[start_pos : min(end_pos, start_pos + 3000)]
+        seen_dst: set[str] = set()
+        for cm in CALL_RE.finditer(body):
+            callee = cm.group(1)
+            if callee == fn_name or callee in CALL_STOP or callee in seen_dst:
+                continue
+            seen_dst.add(callee)
+            edges.append((fn_name, callee, "call"))
+            if len(seen_dst) >= 40:
+                break
+    return syms, edges, strs
+
+
+def _import_ghidra_jsonl(conn: sqlite3.Connection, jsonl_path: Path, rel: str) -> dict[str, int]:
+    sym_rows: list[tuple] = []
+    edge_rows: list[tuple] = []
+    str_rows: list[tuple] = []
+    with jsonl_path.open("r", encoding="utf-8", errors="replace") as fp:
+        for line in fp:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            name = rec.get("name", "")
+            addr = rec.get("addr", "")
+            size = int(rec.get("size", 0) or 0)
+            if name:
+                sym_rows.append((rel, name, normalize_stem(name), addr, size, "ghidra_func"))
+            for caller in rec.get("callers", []):
+                edge_rows.append((caller, name, "ghidra_call"))
+            for callee in rec.get("callees", []):
+                edge_rows.append((name, callee, "ghidra_call"))
+            for s in rec.get("strings", []):
+                if s:
+                    str_rows.append((rel, f"{name}@{addr}", str(s)[:1000]))
+    if sym_rows:
+        conn.executemany("INSERT INTO symbols(artifact, name, stem, addr, size, kind) VALUES(?,?,?,?,?,?)", sym_rows)
+    if edge_rows:
+        uniq = list(dict.fromkeys(edge_rows))
+        conn.executemany("INSERT INTO edges(src_sym, dst_sym, kind) VALUES(?,?,?)", uniq)
+        edge_rows = uniq
+    if str_rows:
+        conn.executemany("INSERT INTO strings_fts(artifact, loc, text) VALUES(?,?,?)", str_rows)
+    return {"symbols": len(sym_rows), "edges": len(edge_rows), "strings": len(str_rows)}
+
+
+def cmd_index(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    conn = open_db(ws)
+    max_file_bytes = int(args.max_file_mb * 1024 * 1024)
+    try:
+        if args.import_jsonl:
+            jp = Path(args.import_jsonl).expanduser().resolve()
+            if not jp.exists():
+                fail(f"JSONL file not found: {jp}", ws=ws, cmd="index")
+            target_name = get_meta(conn, "target_name", jp.stem) or jp.stem
+            counts = _import_ghidra_jsonl(conn, jp, target_name)
+            conn.commit()
+            emit({"ok": True, "workspace": str(ws), "imported_jsonl": str(jp), **counts}, ws=ws, cmd="index", max_bytes=args.max_bytes)
+            return
+
+        target_str = get_meta(conn, "target_path")
+        if not target_str:
+            fail("Workspace missing target_path; run triage first", ws=ws, cmd="index")
+        target = Path(target_str)
+        extracted = ws / "extracted"
+        conn.execute("DELETE FROM artifacts")
+        conn.execute("DELETE FROM symbols")
+        conn.execute("DELETE FROM edges")
+        conn.execute("DELETE FROM strings_fts")
+
+        roots: list[tuple[str, Path]] = []
+        if extracted.exists() and any(extracted.iterdir()):
+            roots.append(("extracted", extracted))
+        if target.exists():
+            roots.append(("target", target))
+
+        art_rows: list[tuple] = []
+        sym_rows: list[tuple] = []
+        edge_rows: list[tuple] = []
+        str_rows: list[tuple] = []
+        go_info_captured = False
+
+        for label, base in roots:
+            file_list: list[tuple[str, Path]] = []
+            if base.is_file():
+                file_list.append((f"{label}/{base.name}", base))
+            else:
+                for r, ds, fs in os.walk(base):
+                    ds[:] = sorted(d for d in ds if d not in SKIP_DIRS)
+                    for fn in sorted(fs):
+                        fp = Path(r) / fn
+                        if fp.is_symlink():
+                            continue
+                        file_list.append((f"{label}/{fp.relative_to(base).as_posix()}", fp))
+
+            for rel, fp in file_list:
+                try:
+                    sz = fp.stat().st_size
+                except OSError:
+                    continue
+                if sz > max_file_bytes:
+                    art_rows.append((rel, "skipped_large", sz, ""))
+                    continue
+                h = sha256_file(fp) if sz <= 64 * 1024 * 1024 else ""
+                with fp.open("rb") as bfp:
+                    mhex = bfp.read(32).hex()
+                ext = fp.suffix.lower()
+
+                if any(mhex.startswith(p) for p in NATIVE_MAGICS):
+                    fkind = "native"
+                    nsyms, nedges = _index_native_lief(fp, rel)
+                    if not nsyms:
+                        nsyms = _index_native_cli_fallback(fp, rel)
+                    sym_rows.extend(nsyms)
+                    edge_rows.extend(nedges)
+                    if args.include_strings:
+                        str_rows.extend(_extract_binary_strings(fp, rel))
+                    if not go_info_captured and shutil.which("go"):
+                        gr = subprocess.run(["go", "version", "-m", str(fp)], capture_output=True, text=True, timeout=60)
+                        if gr.returncode == 0 and gr.stdout.strip():
+                            go_info_captured = True
+                            set_meta(conn, "go_buildinfo", gr.stdout.strip()[:4000])
+                elif mhex.startswith("53514c69746520666f726d6174203300"):
+                    fkind = "sqlite"
+                    ssyms, sstrs = _index_sqlite_schema(fp, rel)
+                    sym_rows.extend(ssyms)
+                    str_rows.extend(sstrs)
+                elif mhex.startswith("62706c6973743030") or ext == ".plist":
+                    fkind = "plist"
+                    if args.include_strings:
+                        str_rows.extend(_index_plist(fp, rel))
+                elif ext in TEXT_EXTS:
+                    fkind = "text"
+                    tsyms, tedges, tstrs = _index_text_file(fp, rel, args.include_strings)
+                    sym_rows.extend(tsyms)
+                    edge_rows.extend(tedges)
+                    str_rows.extend(tstrs)
+                else:
+                    fkind = "binary"
+                    if args.include_strings and sz <= 8 * 1024 * 1024 and ext not in ARCHIVE_EXTS:
+                        str_rows.extend(_extract_binary_strings(fp, rel, limit=2000))
+                art_rows.append((rel, fkind, sz, h))
+
+        conn.executemany("INSERT OR REPLACE INTO artifacts(path, kind, size, sha256) VALUES(?,?,?,?)", art_rows)
+        conn.executemany("INSERT INTO symbols(artifact, name, stem, addr, size, kind) VALUES(?,?,?,?,?,?)", sym_rows)
+        uniq_edges = list(dict.fromkeys(edge_rows))
+        if uniq_edges:
+            conn.executemany("INSERT INTO edges(src_sym, dst_sym, kind) VALUES(?,?,?)", uniq_edges)
+        if str_rows:
+            conn.executemany("INSERT INTO strings_fts(artifact, loc, text) VALUES(?,?,?)", str_rows)
+        set_meta(conn, "indexed_at", datetime.datetime.now(datetime.timezone.utc).isoformat())
+        conn.commit()
+        tok = get_meta(conn, "fts_tokenizer", "unknown")
+    finally:
+        conn.close()
+    emit(
+        {
+            "ok": True,
+            "workspace": str(ws),
+            "fts_tokenizer": tok,
+            "lief_used": lief is not None,
+            "artifacts": len(art_rows),
+            "symbols": len(sym_rows),
+            "edges": len(uniq_edges),
+            "strings": len(str_rows),
+            "go_buildinfo_captured": go_info_captured,
+        },
+        ws=ws,
+        cmd="index",
+        max_bytes=args.max_bytes,
+    )
+
+
+def _fts_phrase(needle: str) -> str:
+    return '"' + needle.replace('"', '""') + '"'
+
+
+def cmd_query(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    conn = open_db(ws, readonly=True)
+    needle = args.needle
+    limit = max(1, min(args.limit, 200))
+    offset = max(0, args.offset)
+    kind_filter = args.kind
+    try:
+        tok = get_meta(conn, "fts_tokenizer", "trigram") or "trigram"
+        nstem = normalize_stem(needle)
+        sym_hits: list[dict[str, Any]] = []
+        str_hits: list[dict[str, Any]] = []
+        matched_stems: set[str] = set()
+        matched_names: set[str] = set()
+
+        if args.regex:
+            try:
+                rx = re.compile(needle, re.IGNORECASE)
+            except re.error as exc:
+                fail(f"Invalid regex: {exc}", ws=ws, cmd="query")
+            s_sql = "SELECT artifact, name, stem, addr, size, kind FROM symbols"
+            s_params: list[Any] = []
+            if kind_filter:
+                s_sql += " WHERE kind = ?"
+                s_params.append(kind_filter)
+            for row in conn.execute(s_sql, s_params):
+                if rx.search(row["name"]):
+                    sym_hits.append(dict(row))
+                    matched_stems.add(row["stem"])
+                    matched_names.add(row["name"])
+            for row in conn.execute("SELECT artifact, loc, text FROM strings_fts"):
+                if rx.search(row["text"]):
+                    str_hits.append({"artifact": row["artifact"], "loc": row["loc"], "text": row["text"][:320]})
+                    if len(str_hits) >= offset + limit:
+                        break
+            sym_page = sym_hits[offset : offset + limit]
+            str_page = str_hits[offset : offset + limit]
+        else:
+            like_pat = f"%{needle}%"
+            stem_pat = f"%{nstem}%" if nstem else like_pat
+            s_sql = (
+                "SELECT artifact, name, stem, addr, size, kind FROM symbols "
+                "WHERE (name LIKE ? OR stem = ? OR stem LIKE ?)"
+            )
+            s_params = [like_pat, nstem, stem_pat]
+            if kind_filter:
+                s_sql += " AND kind = ?"
+                s_params.append(kind_filter)
+            s_sql += " ORDER BY (CASE WHEN name = ? THEN 0 WHEN stem = ? THEN 1 ELSE 2 END), id LIMIT ? OFFSET ?"
+            s_params.extend([needle, nstem, limit, offset])
+            for row in conn.execute(s_sql, s_params):
+                sym_hits.append(dict(row))
+                if row["stem"]:
+                    matched_stems.add(row["stem"])
+                matched_names.add(row["name"])
+            sym_page = sym_hits
+
+            if tok == "trigram" and len(needle) >= 3:
+                q_sql = "SELECT artifact, loc, text FROM strings_fts WHERE strings_fts MATCH ? LIMIT ? OFFSET ?"
+                q_params: list[Any] = [_fts_phrase(needle), limit, offset]
+            elif tok == "unicode61" and re.fullmatch(r"[A-Za-z0-9_]+", needle):
+                q_sql = "SELECT artifact, loc, text FROM strings_fts WHERE strings_fts MATCH ? LIMIT ? OFFSET ?"
+                q_params = [_fts_phrase(needle), limit, offset]
+            else:
+                q_sql = "SELECT artifact, loc, text FROM strings_fts WHERE text LIKE ? LIMIT ? OFFSET ?"
+                q_params = [f"%{needle}%", limit, offset]
+            for row in conn.execute(q_sql, q_params):
+                str_page.append({"artifact": row["artifact"], "loc": row["loc"], "text": row["text"][:320]})
+
+        siblings: list[dict[str, Any]] = []
+        if nstem:
+            matched_stems.add(nstem)
+        if matched_stems:
+            placeholders = ",".join("?" for _ in matched_stems)
+            sib_sql = (
+                f"SELECT DISTINCT name, stem, artifact, addr, kind FROM symbols "
+                f"WHERE stem IN ({placeholders}) ORDER BY stem, name LIMIT 40"
+            )
+            for row in conn.execute(sib_sql, list(matched_stems)):
+                if row["name"] not in matched_names:
+                    siblings.append(dict(row))
+                if len(siblings) >= 25:
+                    break
+        combined = [{"hit_type": "symbol", **s} for s in sym_page]
+        combined.extend({"hit_type": "string", **st} for st in str_page)
+    finally:
+        conn.close()
+    emit(
+        {
+            "ok": True,
+            "needle": needle,
+            "stem": nstem,
+            "offset": offset,
+            "limit": limit,
+            "symbol_hits": len(sym_page),
+            "string_hits": len(str_page),
+            "siblings": siblings,
+            "results": combined,
+        },
+        ws=ws,
+        cmd="query",
+        max_bytes=args.max_bytes,
+        offset=offset,
+        list_key="results",
+    )
+
+
+def _resolve_ws_file(ws: Path, rel_or_abs: str) -> Path:
+    ws_res = ws.resolve()
+    p = Path(rel_or_abs)
+    candidates = []
+    if p.is_absolute():
+        candidates.append(p.resolve())
+    else:
+        candidates.extend([
+            (ws_res / rel_or_abs).resolve(),
+            (ws_res / "extracted" / rel_or_abs).resolve(),
+            (ws_res / "target" / rel_or_abs).resolve(),
+        ])
+    for c in candidates:
+        if c.is_file() and _inside(ws_res, c):
+            return c
+    raise FileNotFoundError(f"File not inside workspace: {rel_or_abs}")
+
+
+def cmd_slice(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    try:
+        fp = _resolve_ws_file(ws, args.file)
+    except FileNotFoundError as exc:
+        fail(str(exc), ws=ws, cmd="slice")
+    ctx = max(1, int(args.context))
+    spec = args.match
+    rel = fp.relative_to(ws).as_posix()
+
+    if spec.startswith("byte:") or spec.startswith("0x"):
+        raw_pos = int(spec[5:], 0) if spec.startswith("byte:") else int(spec, 16)
+        with fp.open("rb") as bfp:
+            start = max(0, raw_pos - ctx)
+            bfp.seek(start)
+            data = bfp.read(ctx * 2)
+        emit(
+            {
+                "ok": True, "file": rel, "mode": "byte", "offset": raw_pos,
+                "window_start": start, "excerpt": data.decode("utf-8", errors="replace"),
+            },
+            ws=ws, cmd="slice", max_bytes=args.max_bytes,
+        )
+        return
+
+    text = fp.read_text(encoding="utf-8", errors="replace")
+    if spec.startswith("line:") or spec.isdigit():
+        line_no = int(spec[5:] if spec.startswith("line:") else spec)
+        lines = text.splitlines()
+        line_ctx = max(1, min(ctx, 40)) if ctx <= 40 else 10
+        start = max(1, line_no - line_ctx)
+        end = min(len(lines), line_no + line_ctx)
+        excerpt = "\n".join(f"{i}: {lines[i - 1]}" for i in range(start, end + 1))
+        emit(
+            {
+                "ok": True, "file": rel, "mode": "line", "line": line_no,
+                "range": f"{start}-{end}", "excerpt": excerpt,
+            },
+            ws=ws, cmd="slice", max_bytes=args.max_bytes,
+        )
+        return
+
+    pos = -1
+    occ = max(1, int(args.occurrence))
+    start_search = 0
+    for _ in range(occ):
+        pos = text.find(spec, start_search)
+        if pos == -1:
+            break
+        start_search = pos + 1
+    if pos == -1:
+        fail(f"Match '{spec}' (occurrence {occ}) not found in {rel}", ws=ws, cmd="slice")
+    line_no = text.count("\n", 0, pos) + 1
+    col = pos - text.rfind("\n", 0, pos)
+    win_start = max(0, pos - ctx)
+    win_end = min(len(text), pos + len(spec) + ctx)
+    emit(
+        {
+            "ok": True, "file": rel, "mode": "match", "match": spec,
+            "occurrence": occ, "loc": f"{rel}:{line_no}:{col}",
+            "char_offset": pos, "window": f"{win_start}:{win_end}",
+            "excerpt": text[win_start:win_end],
+        },
+        ws=ws, cmd="slice", max_bytes=args.max_bytes,
+    )
+
+
+def cmd_xref(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    target = args.sym
+    depth = max(1, min(args.depth, 5))
+    direction = args.direction
+    limit = max(1, min(args.limit, 200))
+    conn = open_db(ws, readonly=True)
+    try:
+        edges_out: list[dict[str, Any]] = []
+        seen_edges: set[tuple[str, str, str]] = set()
+        frontier = collections.deque([(target, 0)])
+        visited = {target}
+        while frontier and len(edges_out) < limit:
+            curr, d = frontier.popleft()
+            if d >= depth:
+                continue
+            if direction in ("both", "callers"):
+                for row in conn.execute("SELECT src_sym, dst_sym, kind FROM edges WHERE dst_sym = ? LIMIT 50", (curr,)):
+                    key = (row["src_sym"], row["dst_sym"], row["kind"])
+                    if key not in seen_edges:
+                        seen_edges.add(key)
+                        edges_out.append({"src": key[0], "dst": key[1], "kind": key[2], "dir": "caller", "depth": d + 1})
+                        if key[0] not in visited:
+                            visited.add(key[0])
+                            frontier.append((key[0], d + 1))
+            if direction in ("both", "callees"):
+                for row in conn.execute("SELECT src_sym, dst_sym, kind FROM edges WHERE src_sym = ? LIMIT 50", (curr,)):
+                    key = (row["src_sym"], row["dst_sym"], row["kind"])
+                    if key not in seen_edges:
+                        seen_edges.add(key)
+                        edges_out.append({"src": key[0], "dst": key[1], "kind": key[2], "dir": "callee", "depth": d + 1})
+                        if key[1] not in visited:
+                            visited.add(key[1])
+                            frontier.append((key[1], d + 1))
+        tok = get_meta(conn, "fts_tokenizer", "trigram") or "trigram"
+        if tok == "trigram" and len(target) >= 3:
+            s_rows = conn.execute(
+                "SELECT artifact, loc, text FROM strings_fts WHERE strings_fts MATCH ? LIMIT 20",
+                (_fts_phrase(target),),
+            ).fetchall()
+        else:
+            s_rows = conn.execute(
+                "SELECT artifact, loc, text FROM strings_fts WHERE text LIKE ? LIMIT 20",
+                (f"%{target}%",),
+            ).fetchall()
+        str_refs = [{"artifact": r["artifact"], "loc": r["loc"], "text": r["text"][:160]} for r in s_rows]
+    finally:
+        conn.close()
+    emit(
+        {
+            "ok": True, "symbol": target, "depth": depth, "direction": direction,
+            "edge_count": len(edges_out), "edges": edges_out, "string_refs": str_refs,
+        },
+        ws=ws, cmd="xref", max_bytes=args.max_bytes, list_key="edges",
+    )
+
+
+def _source_function_slice(ws: Path, artifact: str, addr: str, sym: str) -> str | None:
+    fp = ws / artifact
+    if not artifact.startswith(("extracted/", "target/")) or not fp.is_file():
+        return None
+    if fp.suffix.lower() not in TEXT_EXTS:
+        return None
+    text = fp.read_text(encoding="utf-8", errors="replace")
+    if addr.startswith("L") and addr[1:].isdigit():
+        ln = int(addr[1:])
+        lines = text.splitlines()
+        start = max(1, ln - 2)
+        end = min(len(lines), ln + 35)
+        return "\n".join(f"{i}: {lines[i - 1]}" for i in range(start, end + 1))
+    pos = text.find(sym)
+    if pos != -1:
+        return text[max(0, pos - 60) : min(len(text), pos + 1500)]
+    return None
+
+
+def cmd_decompile(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    sym = args.sym
+    backend_pref = args.backend
+    conn = open_db(ws)
+    try:
+        if not args.no_cache:
+            cached = conn.execute(
+                "SELECT backend, body, updated_at FROM decompile_cache WHERE sym = ?", (sym,)
+            ).fetchone()
+            if cached and backend_pref in ("auto", cached["backend"]):
+                emit(
+                    {
+                        "ok": True, "symbol": sym, "backend": cached["backend"],
+                        "cached": True, "updated_at": cached["updated_at"], "body": cached["body"],
+                    },
+                    ws=ws, cmd="decompile", max_bytes=args.max_bytes,
+                )
+                return
+
+        sym_row = conn.execute(
+            "SELECT artifact, name, addr, kind FROM symbols WHERE name = ? OR addr = ? LIMIT 1",
+            (sym, sym),
+        ).fetchone()
+        target_str = get_meta(conn, "target_path", "") or ""
+        target_name = get_meta(conn, "target_name", "") or ""
+
+        if backend_pref in ("auto", "source") and sym_row is not None:
+            src_body = _source_function_slice(ws, sym_row["artifact"], sym_row["addr"] or "", sym_row["name"])
+            if src_body is not None:
+                now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                conn.execute(
+                    "INSERT OR REPLACE INTO decompile_cache(sym, backend, body, updated_at) VALUES(?,?,?,?)",
+                    (sym, "source", src_body, now),
+                )
+                conn.commit()
+                emit(
+                    {
+                        "ok": True, "symbol": sym, "artifact": sym_row["artifact"],
+                        "addr": sym_row["addr"], "backend": "source", "cached": False,
+                        "body": src_body,
+                    },
+                    ws=ws, cmd="decompile", max_bytes=args.max_bytes,
+                )
+                return
+
+        native_path = Path(target_str) if target_str and Path(target_str).is_file() else None
+        if native_path is None and sym_row is not None:
+            cand = ws / sym_row["artifact"]
+            if cand.is_file():
+                native_path = cand
+
+        ghidra = shutil.which("analyzeHeadless")
+        if backend_pref in ("auto", "ghidra") and ghidra and native_path is not None:
+            proj_dir = ws / "ghidra_proj"
+            proj_dir.mkdir(exist_ok=True)
+            out_json = ws / "spill" / f"ghidra_dec_{hashlib.sha256(sym.encode()).hexdigest()[:10]}.json"
+            proj_name = "deconstruct_proj"
+            existing_gpr = proj_dir / f"{proj_name}.gpr"
+            if existing_gpr.exists():
+                cmd = [
+                    ghidra, str(proj_dir), proj_name, "-process", target_name or native_path.name,
+                    "-noanalysis", "-scriptPath", str(SCRIPTS_DIR),
+                    "-postScript", "ghidra_decompile.py", sym, str(out_json),
+                ]
+            else:
+                cmd = [
+                    ghidra, str(proj_dir), proj_name, "-import", str(native_path),
+                    "-scriptPath", str(SCRIPTS_DIR),
+                    "-postScript", "ghidra_decompile.py", sym, str(out_json),
+                ]
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            except subprocess.TimeoutExpired:
+                r = None
+            if r is not None and r.returncode == 0 and out_json.exists():
+                data = json.loads(out_json.read_text(encoding="utf-8", errors="replace"))
+                if data.get("found"):
+                    body = (data.get("signature", "") + "\n" + data.get("code", "")).strip()
+                    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                    conn.execute(
+                        "INSERT OR REPLACE INTO decompile_cache(sym, backend, body, updated_at) VALUES(?,?,?,?)",
+                        (sym, "ghidra", body, now),
+                    )
+                    conn.commit()
+                    emit(
+                        {
+                            "ok": True, "symbol": data.get("name", sym), "addr": data.get("addr", ""),
+                            "backend": "ghidra", "cached": False, "body": body,
+                        },
+                        ws=ws, cmd="decompile", max_bytes=args.max_bytes,
+                    )
+                    return
+
+        rizin = shutil.which("rizin")
+        if backend_pref in ("auto", "rizin") and rizin and native_path is not None:
+            r = subprocess.run([rizin, "-q", "-c", f"aa;s {sym};pdc", str(native_path)], capture_output=True, text=True, timeout=120)
+            if r.returncode == 0 and r.stdout.strip():
+                body = r.stdout.strip()
+                now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                conn.execute(
+                    "INSERT OR REPLACE INTO decompile_cache(sym, backend, body, updated_at) VALUES(?,?,?,?)",
+                    (sym, "rizin", body, now),
+                )
+                conn.commit()
+                emit(
+                    {"ok": True, "symbol": sym, "backend": "rizin", "cached": False, "body": body},
+                    ws=ws, cmd="decompile", max_bytes=args.max_bytes,
+                )
+                return
+
+        objdump = shutil.which("objdump")
+        if backend_pref in ("auto", "objdump") and objdump and native_path is not None:
+            r = subprocess.run([objdump, "-d", f"--disassemble={sym}", str(native_path)], capture_output=True, text=True, timeout=60)
+            if r.returncode == 0 and r.stdout.strip():
+                emit(
+                    {"ok": True, "symbol": sym, "backend": "objdump", "cached": False, "body": r.stdout.strip()},
+                    ws=ws, cmd="decompile", max_bytes=args.max_bytes,
+                )
+                return
+
+        fail(
+            f"No usable decompile backend produced output for '{sym}'",
+            ws=ws,
+            cmd="decompile",
+            extra={
+                "backend_requested": backend_pref,
+                "missing_tools": [t for t in ("analyzeHeadless", "rizin", "objdump") if not shutil.which(t)],
+                "hint": "Run 'doctor' to see available decompilers, or import ghidra_export.jsonl first.",
+            },
+        )
+    finally:
+        conn.close()
+
+
+def cmd_diff(args: argparse.Namespace) -> None:
+    ws_a = resolve_ws(args.ws_a)
+    ws_b = resolve_ws(args.ws_b)
+    section = args.section
+    limit = max(1, min(args.limit, 500))
+    offset = max(0, args.offset)
+    ca = open_db(ws_a, readonly=True)
+    cb = open_db(ws_b, readonly=True)
+    changes: list[dict[str, Any]] = []
+    summary: dict[str, int] = {}
+    try:
+        if section in ("all", "meta"):
+            ma = {r["key"]: r["value"] for r in ca.execute("SELECT key, value FROM meta")}
+            mb = {r["key"]: r["value"] for r in cb.execute("SELECT key, value FROM meta")}
+            m_chg = 0
+            for k in sorted(set(ma) | set(mb)):
+                if k in ("indexed_at", "target_path", "source_path", "target_name", "copy_mode"):
+                    continue
+                if ma.get(k) != mb.get(k):
+                    m_chg += 1
+                    changes.append({"section": "meta", "op": "changed", "key": k, "old": ma.get(k), "new": mb.get(k)})
+            summary["meta_changed"] = m_chg
+        if section in ("all", "artifacts"):
+            aa = {r["path"]: (r["kind"], r["size"], r["sha256"]) for r in ca.execute("SELECT path, kind, size, sha256 FROM artifacts")}
+            ab = {r["path"]: (r["kind"], r["size"], r["sha256"]) for r in cb.execute("SELECT path, kind, size, sha256 FROM artifacts")}
+            a_add = a_rem = a_mod = 0
+            for p in sorted(set(ab) - set(aa)):
+                a_add += 1
+                changes.append({"section": "artifact", "op": "added", "path": p, "size": ab[p][1], "kind": ab[p][0]})
+            for p in sorted(set(aa) - set(ab)):
+                a_rem += 1
+                changes.append({"section": "artifact", "op": "removed", "path": p, "size": aa[p][1], "kind": aa[p][0]})
+            for p in sorted(set(aa) & set(ab)):
+                if aa[p][2] != ab[p][2] or aa[p][1] != ab[p][1]:
+                    a_mod += 1
+                    changes.append({"section": "artifact", "op": "changed", "path": p, "old_size": aa[p][1], "new_size": ab[p][1]})
+            summary.update({"artifacts_added": a_add, "artifacts_removed": a_rem, "artifacts_changed": a_mod})
+        if section in ("all", "symbols"):
+            sa = {(r["name"], r["kind"]): (r["artifact"], r["addr"], r["size"]) for r in ca.execute("SELECT name, kind, artifact, addr, size FROM symbols")}
+            sb = {(r["name"], r["kind"]): (r["artifact"], r["addr"], r["size"]) for r in cb.execute("SELECT name, kind, artifact, addr, size FROM symbols")}
+            s_add = s_rem = s_mod = 0
+            for k in sorted(set(sb) - set(sa)):
+                s_add += 1
+                changes.append({"section": "symbol", "op": "added", "name": k[0], "kind": k[1], "artifact": sb[k][0], "addr": sb[k][1]})
+            for k in sorted(set(sa) - set(sb)):
+                s_rem += 1
+                changes.append({"section": "symbol", "op": "removed", "name": k[0], "kind": k[1], "artifact": sa[k][0], "addr": sa[k][1]})
+            for k in sorted(set(sa) & set(sb)):
+                if sa[k][2] != sb[k][2] or sa[k][1] != sb[k][1]:
+                    s_mod += 1
+                    changes.append({"section": "symbol", "op": "changed", "name": k[0], "kind": k[1], "old_addr": sa[k][1], "new_addr": sb[k][1], "old_size": sa[k][2], "new_size": sb[k][2]})
+            summary.update({"symbols_added": s_add, "symbols_removed": s_rem, "symbols_changed": s_mod})
+    finally:
+        ca.close()
+        cb.close()
+    page = changes[offset : offset + limit]
+    emit(
+        {
+            "ok": True, "ws_a": ws_a.name, "ws_b": ws_b.name, "section": section,
+            "offset": offset, "total_changes": len(changes), "summary": summary,
+            "changes": page,
+        },
+        ws=ws_b, cmd="diff", max_bytes=args.max_bytes, offset=offset, list_key="changes",
+    )
+
+
+def cmd_claim(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    conn = open_db(ws)
+    try:
+        if args.action == "add":
+            if not args.text:
+                fail("--text is required for claim add", ws=ws, cmd="claim")
+            now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            cur = conn.execute(
+                "INSERT INTO claims(status, claim, evidence, cmd, created_at) VALUES(?,?,?,?,?)",
+                (args.status, args.text, args.evidence or "", args.cmd_used or "", now),
+            )
+            conn.commit()
+            emit(
+                {
+                    "ok": True, "id": cur.lastrowid, "status": args.status,
+                    "claim": args.text, "evidence": args.evidence or "",
+                },
+                ws=ws, cmd="claim", max_bytes=args.max_bytes,
+            )
+        elif args.action == "update":
+            if args.id is None:
+                fail("--id is required for claim update", ws=ws, cmd="claim")
+            row = conn.execute("SELECT id FROM claims WHERE id = ?", (args.id,)).fetchone()
+            if not row:
+                fail(f"Claim id {args.id} not found", ws=ws, cmd="claim")
+            conn.execute("UPDATE claims SET status = ? WHERE id = ?", (args.status, args.id))
+            if args.evidence is not None:
+                conn.execute("UPDATE claims SET evidence = ? WHERE id = ?", (args.evidence, args.id))
+            if args.text is not None:
+                conn.execute("UPDATE claims SET claim = ? WHERE id = ?", (args.text, args.id))
+            conn.commit()
+            emit({"ok": True, "id": args.id, "status": args.status}, ws=ws, cmd="claim", max_bytes=args.max_bytes)
+        else:
+            sql = "SELECT id, status, claim, evidence, cmd, created_at FROM claims"
+            params: list[Any] = []
+            if args.status_filter:
+                sql += " WHERE status = ?"
+                params.append(args.status_filter)
+            sql += " ORDER BY id"
+            rows = [dict(r) for r in conn.execute(sql, params)]
+            emit({"ok": True, "count": len(rows), "claims": rows}, ws=ws, cmd="claim", max_bytes=args.max_bytes, list_key="claims")
+    finally:
+        conn.close()
+
+
+def cmd_status(args: argparse.Namespace) -> None:
+    ws = resolve_ws(args.ws)
+    conn = open_db(ws, readonly=True)
+    try:
+        meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta")}
+        counts = {
+            "artifacts": conn.execute("SELECT COUNT() FROM artifacts").fetchone()[0],
+            "symbols": conn.execute("SELECT COUNT() FROM symbols").fetchone()[0],
+            "edges": conn.execute("SELECT COUNT() FROM edges").fetchone()[0],
+            "strings": conn.execute("SELECT COUNT() FROM strings_fts").fetchone()[0],
+            "decompile_cache": conn.execute("SELECT COUNT() FROM decompile_cache").fetchone()[0],
+        }
+        claim_counts = {r["status"]: r["c"] for r in conn.execute("SELECT status, COUNT() AS c FROM claims GROUP BY status")}
+    finally:
+        conn.close()
+    spill_files = list((ws / "spill").glob("*.json")) if (ws / "spill").exists() else []
+    emit(
+        {
+            "ok": True, "workspace": str(ws), "meta": meta,
+            "counts": counts, "claims": claim_counts, "spill_files": len(spill_files),
+        },
+        ws=ws, cmd="status", max_bytes=args.max_bytes,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="deconstruct", description="Zero-dependency indexed reverse engineering CLI.")
+    sub = p.add_subparsers(dest="subcommand", required=True)
+
+    sp = sub.add_parser("doctor", help="Check host OS and installed tools")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("probe", help="One-shot capped recon without creating a workspace")
+    sp.add_argument("target")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_probe)
+
+    sp = sub.add_parser("triage", help="Identify target format and create workspace")
+    sp.add_argument("target")
+    sp.add_argument("--no-copy", action="store_true")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_triage)
+
+    sp = sub.add_parser("unpack", help="Safely unpack archives, ASAR, source maps, or JS/APK")
+    sp.add_argument("ws")
+    sp.add_argument("--tool", choices=["auto", "asar", "webcrack", "apktool", "jadx", "unzip"], default="auto")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_unpack)
+
+    sp = sub.add_parser("index", help="Build SQLite FTS5 index or import Ghidra JSONL")
+    sp.add_argument("ws")
+    sp.add_argument("--no-strings", dest="include_strings", action="store_false", default=True)
+    sp.add_argument("--import-jsonl")
+    sp.add_argument("--max-file-mb", type=float, default=64.0)
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_index)
+
+    sp = sub.add_parser("query", help="Search symbols and strings with sibling stem matching")
+    sp.add_argument("ws")
+    sp.add_argument("needle")
+    sp.add_argument("--kind")
+    sp.add_argument("--regex", action="store_true")
+    sp.add_argument("--limit", type=int, default=25)
+    sp.add_argument("--offset", type=int, default=0)
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_query)
+
+    sp = sub.add_parser("slice", help="Read bounded window around match, line, or byte offset")
+    sp.add_argument("ws")
+    sp.add_argument("file")
+    sp.add_argument("match")
+    sp.add_argument("--context", type=int, default=200)
+    sp.add_argument("--occurrence", type=int, default=1)
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_slice)
+
+    sp = sub.add_parser("xref", help="Traverse callers/callees and matching string refs")
+    sp.add_argument("ws")
+    sp.add_argument("sym")
+    sp.add_argument("--depth", type=int, default=2)
+    sp.add_argument("--direction", choices=["both", "callers", "callees"], default="both")
+    sp.add_argument("--limit", type=int, default=60)
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_xref)
+
+    sp = sub.add_parser("decompile", help="Return single-function source slice or decompile")
+    sp.add_argument("ws")
+    sp.add_argument("sym")
+    sp.add_argument("--backend", choices=["auto", "source", "ghidra", "rizin", "objdump"], default="auto")
+    sp.add_argument("--no-cache", action="store_true")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_decompile)
+
+    sp = sub.add_parser("diff", help="Diff meta, artifacts, and symbols between two workspaces")
+    sp.add_argument("ws_a")
+    sp.add_argument("ws_b")
+    sp.add_argument("--section", choices=["all", "meta", "artifacts", "symbols"], default="all")
+    sp.add_argument("--limit", type=int, default=100)
+    sp.add_argument("--offset", type=int, default=0)
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_diff)
+
+    sp = sub.add_parser("claim", help="Track seen/inferred/unknown claims")
+    sp.add_argument("ws")
+    sp.add_argument("action", choices=["add", "list", "update"])
+    sp.add_argument("--id", type=int)
+    sp.add_argument("--status", choices=["seen", "inferred", "unknown"], default="seen")
+    sp.add_argument("--status-filter", choices=["seen", "inferred", "unknown"])
+    sp.add_argument("--text")
+    sp.add_argument("--evidence")
+    sp.add_argument("--cmd", dest="cmd_used")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_claim)
+
+    sp = sub.add_parser("status", help="Inspect workspace summary and row counts")
+    sp.add_argument("ws")
+    sp.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    sp.set_defaults(func=cmd_status)
+    return p
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    try:
+        args.func(args)
+    except FileNotFoundError as exc:
+        fail(str(exc), cmd=args.subcommand)
+    except Exception as exc:
+        fail(f"{type(exc).__name__}: {exc}", cmd=args.subcommand)
+
+
+if __name__ == "__main__":
+    main()

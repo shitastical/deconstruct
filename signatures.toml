@@ -1,0 +1,1662 @@
+# Verified format signatures mined from ReverseEngineering.wiki (CC BY-SA 4.0) + curated console formats.
+# Loaded by bin/deconstruct only; never placed into agent context.
+
+[signature."net_readytorun"]
+name = ".NET ReadyToRun"
+magic = ["52545200"]
+extensions = [".dll", ".exe", ".r2r"]
+endian = "little"
+
+[signature."net_metadata_ecma_335"]
+name = ".NET metadata (ECMA-335)"
+magic = ["42534a42"]
+extensions = [".dll", ".exe", ".netmodule", ".pdb", ".winmd"]
+endian = "little"
+
+[signature."net_single_file_bundle"]
+name = ".NET single-file bundle"
+magic = ["8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae"]
+extensions = [".exe"]
+endian = "little"
+
+[signature."3dsx"]
+name = "3DSX"
+magic = ["33445358"]
+extensions = [".3dsx"]
+endian = "little"
+
+[signature."aamp"]
+name = "AAMP"
+magic = ["41414d50"]
+platforms = ["Nintendo Switch", "Nintendo Wii U"]
+endian = "little"
+cpu = "arm64"
+
+[signature."afs2_awb"]
+name = "AFS2 (AWB)"
+magic = ["41465332"]
+extensions = [".afs2", ".awb", ".awx"]
+endian = "little"
+
+[signature."ags_asset_library"]
+name = "AGS asset library"
+magic = ["01020304"]
+extensions = [".ags", ".dat", ".exe"]
+
+[signature."amdgpu_code_object"]
+name = "AMDGPU code object"
+magic = ["7f454c46"]
+extensions = [".bc", ".co", ".hsaco"]
+
+[signature."apex"]
+name = "APEX"
+magic = ["504b0304"]
+extensions = [".apex", ".capex"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."apk"]
+name = "APK"
+magic = ["504b0304"]
+extensions = [".apk"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."art_baseline_profile"]
+name = "ART baseline profile"
+magic = ["70726f00"]
+extensions = [".prof", ".profm"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."art_image"]
+name = "ART image"
+magic = ["6172740a"]
+extensions = [".art"]
+platforms = ["Android ART"]
+
+[signature."astc_file_astc"]
+name = "ASTC file (.astc)"
+magic = ["13aba15c"]
+extensions = [".astc"]
+endian = "little"
+
+[signature."avi"]
+name = "AVI"
+magic = ["52494646", "41564920"]
+extensions = [".avi"]
+endian = "little"
+
+[signature."axml"]
+name = "AXML"
+magic = ["03000800"]
+extensions = [".xml"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."amiga_adf_disk_image"]
+name = "Amiga ADF disk image"
+magic = ["444f53"]
+extensions = [".adf"]
+platforms = ["Amiga"]
+cpu = "m68k"
+
+[signature."amigaos_hunk_executable"]
+name = "AmigaOS Hunk executable"
+magic = ["000003f3", "000003e7"]
+extensions = [".lib", ".o", ".obj"]
+
+[signature."android_app_bundle"]
+name = "Android App Bundle"
+magic = ["504b0304"]
+extensions = [".aab"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."android_sparse_image"]
+name = "Android sparse image"
+magic = ["3aff26ed"]
+extensions = [".img"]
+endian = "little"
+
+[signature."appimage"]
+name = "AppImage"
+magic = ["7f454c46", "414902"]
+extensions = [".appimage"]
+
+[signature."apple_disk_image_udif"]
+name = "Apple Disk Image (UDIF)"
+magic = ["6b6f6c79"]
+extensions = [".dmg"]
+
+[signature."apple_ii_disk_images_dsk_po_2img"]
+name = "Apple II disk images (DSK, PO, 2IMG)"
+magic = ["32494d47"]
+extensions = [".2img", ".2mg", ".do", ".dsk", ".po"]
+platforms = ["Apple II"]
+cpu = "6502"
+
+[signature."ar_archive"]
+name = "Ar archive"
+magic = ["213c617263683e0a"]
+extensions = [".a", ".ar", ".deb"]
+
+[signature."beam_erlang_and_elixir_compiled_module"]
+name = "BEAM (Erlang and Elixir compiled module)"
+magic = ["464f5231", "4245414d"]
+extensions = [".beam"]
+endian = "big"
+
+[signature."bmfont"]
+name = "BMFont"
+magic = ["424d4603"]
+extensions = [".dds", ".fnt", ".png", ".tga"]
+
+[signature."bmg_message_file"]
+name = "BMG message file"
+magic = ["4d455347626d6731"]
+extensions = [".bmg"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."bom_bill_of_materials_store"]
+name = "BOM (Bill of Materials store)"
+magic = ["424f4d53746f7265"]
+extensions = [".bom", ".car"]
+platforms = ["iOS", "macOS"]
+cpu = "arm64"
+
+[signature."brres_resource_archive"]
+name = "BRRES resource archive"
+magic = ["62726573"]
+extensions = [".brres"]
+platforms = ["Nintendo Wii"]
+cpu = "ppc32"
+
+[signature."bsp_quake_ii"]
+name = "BSP (Quake II)"
+magic = ["49425350"]
+extensions = [".bsp"]
+endian = "little"
+
+[signature."bsp_quake_iii"]
+name = "BSP (Quake III)"
+magic = ["49425350"]
+extensions = [".bsp"]
+endian = "little"
+
+[signature."bsp_quake"]
+name = "BSP (Quake)"
+magic = ["1d000000"]
+extensions = [".bsp"]
+endian = "little"
+
+[signature."bsp_source"]
+name = "BSP (Source)"
+magic = ["56425350"]
+extensions = [".bsp"]
+
+[signature."btx0_and_bmd0_nitro_3d"]
+name = "BTX0 and BMD0 (Nitro 3D)"
+magic = ["42545830", "424d4430"]
+extensions = [".bmd", ".btx", ".nsbmd", ".nsbtx"]
+endian = "little"
+
+[signature."bethesda_archive_bsa_and_ba2"]
+name = "Bethesda archive (BSA and BA2)"
+magic = ["42534100", "42544458", "00010000"]
+extensions = [".ba2", ".bsa"]
+endian = "little"
+
+[signature."bethesda_plugin_esp_esm_esl"]
+name = "Bethesda plugin (ESP, ESM, ESL)"
+magic = ["54455334"]
+extensions = [".esl", ".esm", ".esp"]
+endian = "little"
+
+[signature."broadcom_trx"]
+name = "Broadcom TRX"
+magic = ["48445230"]
+extensions = [".bin", ".trx"]
+endian = "little"
+
+[signature."bzip2"]
+name = "Bzip2"
+magic = ["425a68"]
+extensions = [".bz2", ".tbz2"]
+
+[signature."chd_mame_compressed_hunks_of_data"]
+name = "CHD (MAME Compressed Hunks of Data)"
+magic = ["4d436f6d70724844"]
+extensions = [".chd"]
+
+[signature."com_type_library_tlb"]
+name = "COM type library (TLB)"
+magic = ["4d534654", "534c5447"]
+extensions = [".dll", ".ocx", ".olb", ".tlb"]
+endian = "little"
+
+[signature."cpc_dsk_disk_image"]
+name = "CPC DSK disk image"
+magic = ["4d56202d20435043"]
+extensions = [".dsk"]
+platforms = ["Amstrad CPC"]
+
+[signature."cpe_psy_q_executable"]
+name = "CPE (Psy-Q executable)"
+magic = ["43504501"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."cri_cpk"]
+name = "CRI CPK"
+magic = ["43504b20"]
+extensions = [".awb", ".cpk"]
+
+[signature."cri_usm"]
+name = "CRI USM"
+magic = ["43524944"]
+extensions = [".usm"]
+endian = "big"
+
+[signature."cri_utf_table"]
+name = "CRI UTF table"
+magic = ["40555446"]
+endian = "big"
+
+[signature."cso_compressed_iso"]
+name = "CSO (compressed ISO)"
+magic = ["4349534f", "5a49534f"]
+extensions = [".cso", ".zso"]
+platforms = ["PlayStation Portable"]
+endian = "little"
+cpu = "mips32_allegrex"
+
+[signature."cuda_fatbin_and_cubin"]
+name = "CUDA fatbin and cubin"
+magic = ["7f454c46"]
+extensions = [".cubin", ".fatbin", ".ptx"]
+
+[signature."cramfs"]
+name = "Cramfs"
+magic = ["453dcd28", "28cd3d45"]
+extensions = [".cramfs"]
+
+[signature."dds_directdraw_surface"]
+name = "DDS (DirectDraw Surface)"
+magic = ["44445320"]
+extensions = [".dds"]
+endian = "little"
+
+[signature."dex"]
+name = "DEX"
+magic = ["6465780a30333500"]
+extensions = [".dex"]
+platforms = ["Android (Dalvik, ART)"]
+
+[signature."dart_aot_snapshot"]
+name = "Dart AOT snapshot"
+magic = ["f5f5dcdc"]
+extensions = [".so"]
+endian = "little"
+
+[signature."elf_executable_and_linkable_format"]
+name = "ELF (Executable and Linkable Format)"
+magic = ["7f454c46"]
+extensions = [".axf", ".debug", ".elf", ".ko", ".o", ".prx", ".so"]
+
+[signature."ese_database_edb"]
+name = "ESE database (EDB)"
+magic = ["efcdab89"]
+extensions = [".dit", ".edb", ".stm"]
+endian = "little"
+
+[signature."emacs_lisp_byte_code_elc"]
+name = "Emacs Lisp byte-code (.elc)"
+magic = ["3b454c43"]
+extensions = [".elc"]
+
+[signature."fds_disk_image"]
+name = "FDS disk image"
+magic = ["4644531a"]
+extensions = [".fds", ".qd"]
+platforms = ["Nintendo Entertainment System"]
+endian = "little"
+cpu = "6502"
+
+[signature."fit_image"]
+name = "FIT image"
+magic = ["d00dfeed"]
+extensions = [".fit", ".itb"]
+endian = "big"
+
+[signature."flac"]
+name = "FLAC"
+magic = ["664c6143"]
+extensions = [".fla", ".flac"]
+endian = "big"
+
+[signature."flirt_signature_files_pat_sig"]
+name = "FLIRT signature files (.pat, .sig)"
+magic = ["49444153474e"]
+extensions = [".exc", ".pat", ".sig"]
+
+[signature."fsb_fmod_sound_bank"]
+name = "FSB (FMOD sound bank)"
+magic = ["46534235"]
+extensions = [".bank", ".fsb", ".snd"]
+
+[signature."flattened_device_tree"]
+name = "Flattened device tree"
+magic = ["d00dfeed"]
+extensions = [".dtb", ".dtbo", ".itb"]
+endian = "big"
+
+[signature."gcz"]
+name = "GCZ"
+magic = ["01c00bb1"]
+extensions = [".gcz"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+cpu = "ppc32"
+
+[signature."gdscript_binary_tokens"]
+name = "GDScript binary tokens"
+magic = ["47445343"]
+extensions = [".gdc", ".gde"]
+
+[signature."gguf"]
+name = "GGUF"
+magic = ["47475546"]
+extensions = [".gguf"]
+
+[signature."gnu_gettext_message_catalog_mo"]
+name = "GNU gettext message catalog (MO)"
+magic = ["de120495", "950412de"]
+extensions = [".gmo", ".mo"]
+
+[signature."game_boy_advance_rom_image"]
+name = "Game Boy Advance ROM image"
+magic = ["24ffae51"]
+platforms = ["Game Boy Advance"]
+endian = "little"
+cpu = "arm32"
+
+[signature."game_boy_rom_image"]
+name = "Game Boy ROM image"
+magic = ["ceed6666"]
+extensions = [".gb", ".gbc", ".sgb"]
+
+[signature."geopackage"]
+name = "GeoPackage"
+magic = ["47504b47"]
+extensions = [".gpkg"]
+
+[signature."gltf"]
+name = "GlTF"
+magic = ["676c5446"]
+extensions = [".bin", ".glb", ".gltf"]
+
+[signature."go_buildinfo"]
+name = "Go buildinfo"
+magic = ["ff20476f206275696c64696e663a"]
+
+[signature."godot_pck"]
+name = "Godot PCK"
+magic = ["47445043"]
+extensions = [".apk", ".exe", ".pck"]
+
+[signature."godot_binary_resource"]
+name = "Godot binary resource"
+magic = ["52535243", "52534343"]
+extensions = [".res", ".scn", ".tres", ".tscn"]
+
+[signature."godot_compressed_texture"]
+name = "Godot compressed texture"
+magic = ["47535432", "4753544c"]
+extensions = [".ctex", ".godot", ".stex"]
+
+[signature."gzip"]
+name = "Gzip"
+magic = ["1f8b08"]
+extensions = [".emz", ".gz", ".svgz", ".tgz"]
+endian = "little"
+
+[signature."ham_descent"]
+name = "HAM (Descent)"
+magic = ["48414d21", "44534e44", "48584d21"]
+extensions = [".ham", ".hxm", ".s11", ".s22"]
+endian = "little"
+
+[signature."hdf5"]
+name = "HDF5"
+magic = ["894844460d0a1a0a"]
+extensions = [".3", ".h5", ".hdf5", ".he5", ".keras", ".mat", ".nc"]
+
+[signature."hfe_image_hxc"]
+name = "HFE image (HxC)"
+magic = ["4858435049434645"]
+extensions = [".hfe"]
+platforms = ["Amiga", "Amstrad CPC", "Atari ST", "Commodore 64"]
+cpu = "6502"
+
+[signature."hl2demo_source_demo"]
+name = "HL2DEMO (Source demo)"
+magic = ["484c3244454d4f00"]
+extensions = [".dem"]
+endian = "little"
+
+[signature."hog_descent"]
+name = "HOG (Descent)"
+magic = ["444846"]
+extensions = [".hog"]
+endian = "little"
+
+[signature."hermes_bytecode_hbc"]
+name = "Hermes bytecode (HBC)"
+magic = ["c61fbc03c103191f"]
+extensions = [".android", ".bundle", ".hbc", ".jsbundle"]
+endian = "little"
+
+[signature."icu_data_file_icudt"]
+name = "ICU data file (icudt)"
+magic = ["436d6e44"]
+extensions = [".dat", ".icu"]
+
+[signature."il2cpp_global_metadata_dat"]
+name = "IL2CPP global-metadata.dat"
+magic = ["af1bb1fa"]
+extensions = [".dat"]
+
+[signature."ines_and_nes_2_0_rom_image"]
+name = "INES and NES 2.0 ROM image"
+magic = ["4e45531a"]
+extensions = [".nes"]
+platforms = ["Nintendo Entertainment System"]
+endian = "little"
+cpu = "6502"
+
+[signature."irx_playstation_2_iop_module"]
+name = "IRX (PlayStation 2 IOP module)"
+magic = ["7f454c46"]
+endian = "little"
+
+[signature."iso_9660"]
+name = "ISO 9660"
+magic = ["01434430303101"]
+platforms = ["PlayStation"]
+cpu = "mips32"
+
+[signature."iso_base_media_file_format"]
+name = "ISO base media file format"
+magic = ["66747970"]
+extensions = [".3gp", ".heic", ".m4a", ".m4s", ".m4v", ".mov", ".mp4"]
+endian = "big"
+
+[signature."installshield_cabinet"]
+name = "InstallShield cabinet"
+magic = ["49536328"]
+extensions = [".cab", ".hdr"]
+endian = "little"
+
+[signature."intel_flash_descriptor"]
+name = "Intel flash descriptor"
+magic = ["5aa5f00f"]
+extensions = [".bin", ".rom"]
+endian = "little"
+
+[signature."jar"]
+name = "JAR"
+magic = ["504b0304"]
+extensions = [".aar", ".ear", ".jar", ".jmod", ".war"]
+
+[signature."jmod"]
+name = "JMOD"
+magic = ["4a4d0100"]
+extensions = [".jmod"]
+
+[signature."jpeg"]
+name = "JPEG"
+magic = ["ffd8ff"]
+extensions = [".jfif", ".jif", ".jpe", ".jpeg", ".jpg"]
+
+[signature."java_class_file"]
+name = "Java class file"
+magic = ["cafebabe"]
+extensions = [".apk", ".class", ".jar", ".jmod"]
+endian = "big"
+
+[signature."jimage"]
+name = "Jimage"
+magic = ["dadafeca"]
+extensions = [".jimage"]
+
+[signature."kip1"]
+name = "KIP1"
+magic = ["4b495031"]
+extensions = [".kip", ".kip1"]
+endian = "little"
+
+[signature."ktx_and_ktx2_khronos_texture"]
+name = "KTX and KTX2 (Khronos texture)"
+magic = ["ab4b5458203131bb0d0a1a0a", "ab4b5458203230bb0d0a1a0a"]
+extensions = [".ktx", ".ktx2"]
+
+[signature."kernelcache"]
+name = "Kernelcache"
+magic = ["cffaedfe"]
+platforms = ["iOS, macOS"]
+
+[signature."keyvalues3_binary"]
+name = "KeyValues3 binary"
+magic = ["564b5603", "0133564b", "0533564b"]
+extensions = [".vdata_c", ".vpcf_c", ".vsndevts_c"]
+endian = "little"
+
+[signature."lit_quake"]
+name = "LIT (Quake)"
+magic = ["514c4954"]
+extensions = [".lit"]
+endian = "little"
+
+[signature."lmdb_database_file"]
+name = "LMDB database file"
+magic = ["dec0efbe"]
+extensions = [".mdb"]
+
+[signature."lz4"]
+name = "LZ4"
+magic = ["04224d18", "02214c18", "5f2a4d18"]
+extensions = [".lz4", ".tar", ".tlz4"]
+
+[signature."lzma"]
+name = "LZMA"
+magic = ["5d0000"]
+extensions = [".lzma", ".tlz"]
+
+[signature."leveldb_database"]
+name = "LevelDB database"
+magic = ["57fb808b247547db"]
+extensions = [".ldb", ".log", ".sst"]
+
+[signature."linux_arm64_image"]
+name = "Linux arm64 Image"
+magic = ["41524d64"]
+extensions = [".gz", ".lz4", ".zst"]
+
+[signature."lua_bytecode"]
+name = "Lua bytecode"
+magic = ["1b4c7561"]
+extensions = [".lua", ".luac", ".lub", ".out"]
+
+[signature."luajit_bytecode"]
+name = "LuaJIT bytecode"
+magic = ["1b4c4a"]
+extensions = [".ljbc", ".luac", ".raw"]
+
+[signature."lzip"]
+name = "Lzip"
+magic = ["4c5a4950"]
+extensions = [".lz", ".tlz"]
+endian = "little"
+
+[signature."md2_quake_ii"]
+name = "MD2 (Quake II)"
+magic = ["49445032"]
+extensions = [".md2"]
+endian = "little"
+
+[signature."md3_quake_iii"]
+name = "MD3 (Quake III)"
+magic = ["49445033"]
+extensions = [".md3"]
+endian = "little"
+
+[signature."mdl_goldsrc"]
+name = "MDL (GoldSrc)"
+magic = ["49445354"]
+extensions = [".mdl"]
+endian = "little"
+
+[signature."mdl_quake"]
+name = "MDL (Quake)"
+magic = ["4944504f"]
+extensions = [".mdl"]
+endian = "little"
+
+[signature."mdl_source_studio_model"]
+name = "MDL (Source studio model)"
+magic = ["49445354"]
+extensions = [".ani", ".mdl", ".phy", ".vtx", ".vvd"]
+endian = "little"
+
+[signature."mpeg_audio"]
+name = "MPEG audio"
+magic = ["494433"]
+extensions = [".mp2", ".mp3", ".mpa"]
+endian = "big"
+
+[signature."mpq_mopaq"]
+name = "MPQ (MoPaQ)"
+magic = ["4d50511a", "4d50511b"]
+extensions = [".sc2map", ".sc2replay", ".exe", ".mpq", ".s2ma", ".snp", ".w3m", ".w3x"]
+endian = "little"
+
+[signature."mach_o"]
+name = "Mach-O"
+magic = ["cffaedfe", "cefaedfe", "cafebabe"]
+extensions = [".bundle", ".dylib", ".kext", ".o"]
+platforms = ["macOS"]
+
+[signature."matroska"]
+name = "Matroska"
+magic = ["1a45dfa3"]
+extensions = [".mk3d", ".mka", ".mks", ".mkv", ".webm"]
+endian = "big"
+
+[signature."minidump"]
+name = "Minidump"
+magic = ["4d444d50"]
+extensions = [".dmp", ".mdmp"]
+platforms = ["Windows; Linux, Android, macOS via Breakpad/Crashpad"]
+endian = "little"
+
+[signature."narc_archive"]
+name = "NARC archive"
+magic = ["4e415243"]
+extensions = [".narc"]
+endian = "little"
+
+[signature."nca"]
+name = "NCA"
+magic = ["4e434133"]
+extensions = [".nca"]
+endian = "little"
+
+[signature."ncch_container"]
+name = "NCCH container"
+magic = ["4e434348"]
+extensions = [".app", ".cfa", ".cxi"]
+endian = "little"
+
+[signature."ncsd"]
+name = "NCSD"
+magic = ["4e435344"]
+extensions = [".3ds", ".cci"]
+endian = "little"
+
+[signature."nibarchive"]
+name = "NIBArchive"
+magic = ["4e494241726368697665"]
+extensions = [".nib"]
+platforms = ["IOS"]
+
+[signature."npdm"]
+name = "NPDM"
+magic = ["4d455441"]
+extensions = [".npdm"]
+endian = "little"
+
+[signature."nro"]
+name = "NRO"
+magic = ["4e524f30"]
+extensions = [".nro"]
+endian = "little"
+
+[signature."nsis_installer"]
+name = "NSIS installer"
+magic = ["efbeadde4e756c6c736f6674496e7374"]
+extensions = [".exe"]
+endian = "little"
+
+[signature."nso"]
+name = "NSO"
+magic = ["4e534f30"]
+endian = "little"
+
+[signature."netcdf"]
+name = "NetCDF"
+magic = ["43444601"]
+extensions = [".cdf", ".nc", ".nc4"]
+
+[signature."netgear_chk"]
+name = "Netgear CHK"
+magic = ["2a23245e"]
+extensions = [".chk"]
+endian = "big"
+
+[signature."newgrf"]
+name = "NewGRF"
+magic = ["0000475246820d0a1a0a"]
+extensions = [".grf"]
+endian = "little"
+
+[signature."nintendo_64_rom_image"]
+name = "Nintendo 64 ROM image"
+magic = ["80371240", "37804012", "40123780"]
+extensions = [".n64", ".v64", ".z64"]
+platforms = ["Nintendo 64"]
+cpu = "mips64"
+
+[signature."nintendo_msbf_flow_file"]
+name = "Nintendo MSBF flow file"
+magic = ["4d7367466c77426e"]
+extensions = [".msbf"]
+
+[signature."nintendo_msbp_project_file"]
+name = "Nintendo MSBP project file"
+magic = ["4d736750726a426e"]
+extensions = [".msbp"]
+
+[signature."nintendo_msbt_message_file"]
+name = "Nintendo MSBT message file"
+magic = ["4d7367537464426e"]
+extensions = [".msbt"]
+
+[signature."node_js_single_executable_application"]
+name = "Node.js single executable application"
+magic = ["20da4301"]
+endian = "little"
+
+[signature."numpy_npy_and_npz"]
+name = "NumPy NPY and NPZ"
+magic = ["934e554d5059"]
+extensions = [".npy", ".npz"]
+
+[signature."oat"]
+name = "OAT"
+magic = ["6f61740a"]
+extensions = [".oat", ".odex"]
+platforms = ["Android ART"]
+
+[signature."ooxml"]
+name = "OOXML"
+magic = ["504b0304"]
+extensions = [".docm", ".docx", ".pptx", ".vsdx", ".xlsm", ".xlsx", ".xps"]
+
+[signature."ogg"]
+name = "Ogg"
+magic = ["4f67675300"]
+extensions = [".oga", ".ogg", ".ogv", ".ogx", ".opus", ".spx"]
+endian = "little"
+
+[signature."opentype_font_file"]
+name = "OpenType font file"
+magic = ["00010000", "4f54544f", "5f0f3cf5"]
+extensions = [".otc", ".otf", ".ttc", ".ttf"]
+endian = "big"
+
+[signature."openwrt_fwtool_trailer"]
+name = "OpenWrt fwtool trailer"
+magic = ["46577830"]
+endian = "big"
+
+[signature."outlook_msg"]
+name = "Outlook MSG"
+magic = ["d0cf11e0a1b11ae1"]
+extensions = [".msg"]
+endian = "little"
+
+[signature."outlook_pst_and_ost_pff"]
+name = "Outlook PST and OST (PFF)"
+magic = ["2142444e"]
+extensions = [".ost", ".pab", ".pst"]
+endian = "little"
+
+[signature."pak_quake"]
+name = "PAK (Quake)"
+magic = ["5041434b"]
+extensions = [".pak"]
+endian = "little"
+
+[signature."pbp_psp_eboot"]
+name = "PBP (PSP EBOOT)"
+magic = ["00504250"]
+extensions = [".pbp"]
+platforms = ["PlayStation Portable"]
+endian = "little"
+cpu = "mips32_allegrex"
+
+[signature."pbzx"]
+name = "PBZX"
+magic = ["70627a78"]
+extensions = [".pbzx"]
+
+[signature."pdb_program_database"]
+name = "PDB (Program Database)"
+magic = ["4d6963726f736f667420432f432b2b204d534620372e30300d0a1a4453000000"]
+extensions = [".pdb"]
+platforms = ["Microsoft Visual C++ ABI"]
+endian = "little"
+
+[signature."pdf"]
+name = "PDF"
+magic = ["255044462d"]
+extensions = [".pdf"]
+
+[signature."pe_portable_executable"]
+name = "PE (Portable Executable)"
+magic = ["50450000"]
+extensions = [".cpl", ".dll", ".efi", ".exe", ".mui", ".ocx", ".scr", ".sys"]
+endian = "little"
+
+[signature."pfs0_and_hfs0"]
+name = "PFS0 and HFS0"
+magic = ["50465330", "48465330"]
+extensions = [".nca", ".nsp"]
+endian = "little"
+
+[signature."php_opcache_file_cache"]
+name = "PHP OPcache file cache"
+magic = ["4f50434143484500"]
+extensions = [".bin", ".php"]
+
+[signature."pig_descent"]
+name = "PIG (Descent)"
+magic = ["50504947"]
+extensions = [".pig"]
+endian = "little"
+
+[signature."pjl_and_pcl"]
+name = "PJL and PCL"
+magic = ["1b252d31323334355840504a4c", "1b451b"]
+extensions = [".pcl", ".prn"]
+
+[signature."pk3_quake_iii"]
+name = "PK3 (Quake III)"
+magic = ["504b0304"]
+extensions = [".pk3"]
+
+[signature."png"]
+name = "PNG"
+magic = ["89504e470d0a1a0a"]
+extensions = [".apng", ".png"]
+endian = "big"
+
+[signature."prx_psp_module"]
+name = "PRX (PSP module)"
+magic = ["7f454c46"]
+extensions = [".elf", ".prx"]
+platforms = ["PlayStation Portable"]
+endian = "little"
+cpu = "mips32_allegrex"
+
+[signature."ps_x_exe"]
+name = "PS-X EXE"
+magic = ["50532d5820455845"]
+extensions = [".exe", ".nn"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."ps2_icon_sys"]
+name = "PS2 icon.sys"
+magic = ["50533244"]
+extensions = [".sys"]
+endian = "little"
+
+[signature."ps3_pkg"]
+name = "PS3 PKG"
+magic = ["7f504b47"]
+extensions = [".pkg"]
+platforms = ["PlayStation 3", "PlayStation Portable", "PlayStation Vita"]
+endian = "big"
+cpu = "arm32"
+
+[signature."psf_param_sfo"]
+name = "PSF (PARAM.SFO)"
+magic = ["00505346"]
+extensions = [".sfo"]
+platforms = ["PlayStation 3", "PlayStation Portable", "PlayStation Vita"]
+endian = "little"
+cpu = "arm32"
+
+[signature."psf_console_font"]
+name = "PSF console font"
+magic = ["72b54a86"]
+extensions = [".gz", ".psf", ".psfu"]
+endian = "little"
+
+[signature."psf1_and_minipsf_playstation_sound_format"]
+name = "PSF1 and minipsf (PlayStation Sound Format)"
+magic = ["50534601"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."pyc_python_compiled_bytecode"]
+name = "PYC (Python compiled bytecode)"
+magic = ["a70d0d0a", "cb0d0d0a"]
+extensions = [".cpython", ".opt", ".pyc", ".pyo"]
+endian = "little"
+
+[signature."papyrus_compiled_script_pex"]
+name = "Papyrus compiled script (PEX)"
+magic = ["dec057fa", "fa57c0de"]
+extensions = [".pex"]
+
+[signature."pcap_libpcap_savefile"]
+name = "Pcap (libpcap savefile)"
+magic = ["d4c3b2a1", "a1b2c3d4"]
+extensions = [".cap", ".pcap"]
+
+[signature."pcapng"]
+name = "Pcapng"
+magic = ["0a0d0d0a", "4d3c2b1a", "1a2b3c4d"]
+extensions = [".ntar", ".pcapng"]
+
+[signature."portable_pdb"]
+name = "Portable PDB"
+magic = ["42534a42", "4d504442"]
+extensions = [".pdb"]
+endian = "little"
+
+[signature."postscript"]
+name = "PostScript"
+magic = ["c5d0d3c6"]
+extensions = [".ai", ".eps", ".epsf", ".ps"]
+
+[signature."progs_dat_quakec"]
+name = "Progs.dat (QuakeC)"
+magic = ["06000000"]
+extensions = [".dat"]
+endian = "little"
+
+[signature."property_list_binary_bplist00"]
+name = "Property list (binary bplist00)"
+magic = ["62706c6973743030"]
+extensions = [".plist"]
+platforms = ["iOS", "macOS"]
+cpu = "arm64"
+
+[signature."pyinstaller_archive_carchive_and_pyz"]
+name = "PyInstaller archive (CArchive and PYZ)"
+magic = ["4d45490c0b0a0b0e", "50595a00"]
+
+[signature."pyoxidizer_packed_resources"]
+name = "PyOxidizer packed resources"
+magic = ["7079656d62656403"]
+endian = "little"
+
+[signature."python_zipapp"]
+name = "Python zipapp"
+magic = ["504b0304"]
+extensions = [".pyz", ".pyzw"]
+
+[signature."qvm_quake_iii"]
+name = "QVM (Quake III)"
+magic = ["44147212"]
+extensions = [".map", ".qvm"]
+endian = "little"
+
+[signature."qt_translation_qm"]
+name = "Qt translation (QM)"
+magic = ["3cb86418caef9c95cd211cbf60a1bddd"]
+extensions = [".qm"]
+endian = "big"
+
+[signature."rarc_archive"]
+name = "RARC archive"
+magic = ["52415243"]
+extensions = [".arc", ".carc", ".rarc", ".szs"]
+platforms = ["Nintendo GameCube"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."rff_blood_resource_file"]
+name = "RFF (Blood resource file)"
+magic = ["5246461a"]
+extensions = [".rff"]
+endian = "little"
+
+[signature."riff_wave"]
+name = "RIFF WAVE"
+magic = ["52494646", "57415645"]
+extensions = [".bwf", ".wav", ".wave"]
+
+[signature."rpm_package"]
+name = "RPM package"
+magic = ["edabeedb", "8eade801"]
+extensions = [".rpm", ".srpm"]
+
+[signature."rpx_and_rpl"]
+name = "RPX and RPL"
+magic = ["7f454c46010201cafe"]
+extensions = [".rpl", ".rpx"]
+platforms = ["Nintendo Wii U"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."resources_arsc"]
+name = "Resources.arsc"
+magic = ["02000c00"]
+extensions = [".arsc"]
+platforms = ["Android"]
+cpu = "arm64"
+
+[signature."rockchip_rkfw_update_image"]
+name = "Rockchip RKFW update image"
+magic = ["524b4657"]
+extensions = [".img"]
+endian = "little"
+
+[signature."romfs_3ds_ivfc"]
+name = "RomFS (3DS IVFC)"
+magic = ["49564643"]
+endian = "little"
+
+[signature."ruby_yarb_binary_instruction_sequence"]
+name = "Ruby YARB binary instruction sequence"
+magic = ["59415242"]
+extensions = [".bin", ".yarb"]
+
+[signature."sce_elf_extensions_playstation_consoles"]
+name = "SCE ELF extensions (PlayStation consoles)"
+magic = ["7f454c46"]
+platforms = ["PlayStation 2", "PlayStation 3", "PlayStation 4", "PlayStation Portable"]
+cpu = "mips32_allegrex"
+
+[signature."sce_self_ps3_and_ps_vita"]
+name = "SCE SELF (PS3 and PS Vita)"
+magic = ["53434500"]
+extensions = [".bin", ".bin", ".prx", ".self", ".sprx", ".suprx"]
+platforms = ["PlayStation 3", "PlayStation Vita"]
+cpu = "arm32"
+
+[signature."scp_flux_image"]
+name = "SCP flux image"
+magic = ["534350"]
+extensions = [".scp"]
+platforms = ["Amiga", "Amstrad CPC", "Apple II", "Atari ST"]
+cpu = "6502"
+
+[signature."sdat_nitro_sound_archive"]
+name = "SDAT (Nitro sound archive)"
+magic = ["53444154"]
+extensions = [".sdat"]
+endian = "little"
+
+[signature."seama"]
+name = "SEAMA"
+magic = ["5ea3a417"]
+extensions = [".bin", ".seama"]
+endian = "big"
+
+[signature."seq_and_sep"]
+name = "SEQ and SEP"
+magic = ["70514553"]
+extensions = [".sep", ".seq"]
+platforms = ["PlayStation"]
+endian = "big"
+cpu = "mips32"
+
+[signature."smdh"]
+name = "SMDH"
+magic = ["534d4448"]
+extensions = [".smdh"]
+endian = "little"
+
+[signature."spir_v"]
+name = "SPIR-V"
+magic = ["03022307"]
+extensions = [".spirv", ".spv"]
+
+[signature."spr_quake"]
+name = "SPR (Quake)"
+magic = ["49445350"]
+extensions = [".spr"]
+endian = "little"
+
+[signature."sqlite_database_file"]
+name = "SQLite database file"
+magic = ["53514c69746520666f726d6174203300"]
+extensions = [".db", ".db3", ".gpkg", ".mbtiles", ".sqlite", ".sqlite3"]
+endian = "big"
+
+[signature."saturn_backup_ram"]
+name = "Saturn backup RAM"
+magic = ["ff42ff61ff63ff6b"]
+platforms = ["Sega Saturn"]
+endian = "big"
+cpu = "sh2"
+
+[signature."shapefile"]
+name = "Shapefile"
+magic = ["0000270a"]
+extensions = [".dbf", ".prj", ".shp", ".shx"]
+
+[signature."snap_package"]
+name = "Snap package"
+magic = ["68737173"]
+extensions = [".snap"]
+
+[signature."snappy"]
+name = "Snappy"
+magic = ["ff060000734e61507059"]
+extensions = [".snappy", ".sz"]
+
+[signature."squashfs"]
+name = "SquashFS"
+magic = ["68737173"]
+extensions = [".sfs", ".sqfs", ".squashfs"]
+
+[signature."squirrel_bytecode"]
+name = "Squirrel bytecode"
+magic = ["fafa52495153"]
+extensions = [".cnut"]
+
+[signature."tiff"]
+name = "TIFF"
+magic = ["49492a00", "4d4d002a", "49492b00", "4d4d002b"]
+extensions = [".tif", ".tiff"]
+
+[signature."tim_playstation_texture"]
+name = "TIM (PlayStation texture)"
+magic = ["10000000"]
+extensions = [".clt", ".pxl", ".tim"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."tp_link_firmware_header"]
+name = "TP-Link firmware header"
+magic = ["00000001", "00000002"]
+extensions = [".bin"]
+endian = "big"
+
+[signature."tpl_texture_palette"]
+name = "TPL texture palette"
+magic = ["0020af30"]
+extensions = [".tpl"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."thunderbird_msf_mork"]
+name = "Thunderbird MSF (Mork)"
+magic = ["2f2f203c212d2d203c6d64623a6d6f726b"]
+extensions = [".msf"]
+
+[signature."u_boot_legacy_uimage"]
+name = "U-Boot legacy uImage"
+magic = ["27051956"]
+extensions = [".img", ".uimage", ".ub"]
+endian = "big"
+
+[signature."u8_archive"]
+name = "U8 archive"
+magic = ["55aa382d"]
+extensions = [".app", ".arc", ".szs"]
+endian = "big"
+
+[signature."ubi_and_ubifs"]
+name = "UBI and UBIFS"
+magic = ["55424923", "55424921", "31181006"]
+extensions = [".ubi", ".ubifs"]
+
+[signature."unif_rom_image"]
+name = "UNIF ROM image"
+magic = ["554e4946"]
+extensions = [".unf", ".unif"]
+platforms = ["Nintendo Entertainment System"]
+endian = "little"
+cpu = "6502"
+
+[signature."unity_asset_bundle_unityfs"]
+name = "Unity asset bundle (UnityFS)"
+magic = ["556e697479465300"]
+extensions = [".ab", ".bundle", ".unity3d"]
+
+[signature."unreal_engine_savegame_gvas"]
+name = "Unreal Engine SaveGame (GVAS)"
+magic = ["47564153"]
+extensions = [".sav"]
+
+[signature."unreal_engine_localization_resource_locres_locmeta"]
+name = "Unreal Engine localization resource (locres, locmeta)"
+magic = ["0e147475674a03fc4a15909dc3377f1b", "4fee4ca1684855836c4c46bd70da507c"]
+extensions = [".locmeta", ".locres"]
+endian = "little"
+
+[signature."unreal_engine_pak_file"]
+name = "Unreal Engine pak file"
+magic = ["e1126f5a"]
+extensions = [".pak"]
+
+[signature."unreal_iostore"]
+name = "Unreal IoStore"
+magic = ["2d3d3d2d2d3d3d2d2d3d3d2d2d3d3d2d"]
+extensions = [".ucas", ".utoc"]
+
+[signature."unreal_package_uasset"]
+name = "Unreal package (uasset)"
+magic = ["c1832a9e"]
+extensions = [".uasset", ".ubulk", ".uexp", ".umap", ".uptnl"]
+
+[signature."vab"]
+name = "VAB"
+magic = ["70424156"]
+extensions = [".vab", ".vb", ".vh"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."vag"]
+name = "VAG"
+magic = ["56414770"]
+extensions = [".swag", ".vag", ".vas", ".vig"]
+platforms = ["PlayStation"]
+cpu = "mips32"
+
+[signature."vdex"]
+name = "VDEX"
+magic = ["76646578"]
+extensions = [".vdex"]
+platforms = ["Android ART 8.0 and later"]
+
+[signature."vpk_ps_vita"]
+name = "VPK (PS Vita)"
+magic = ["504b0304"]
+extensions = [".vpk"]
+platforms = ["PlayStation Vita"]
+endian = "little"
+cpu = "arm32"
+
+[signature."vpk_valve_package"]
+name = "VPK (Valve package)"
+magic = ["3412aa55"]
+extensions = [".vpk"]
+endian = "little"
+
+[signature."vtf_valve_texture_format"]
+name = "VTF (Valve Texture Format)"
+magic = ["56544600"]
+extensions = [".vtf"]
+
+[signature."vorbis"]
+name = "Vorbis"
+magic = ["01766f72626973"]
+extensions = [".mka", ".oga", ".ogg", ".webm"]
+
+[signature."wad_doom_engine"]
+name = "WAD (Doom engine)"
+magic = ["49574144", "50574144"]
+extensions = [".wad"]
+endian = "little"
+
+[signature."wad2_quake"]
+name = "WAD2 (Quake)"
+magic = ["57414432"]
+extensions = [".wad"]
+endian = "little"
+
+[signature."wad3_goldsrc"]
+name = "WAD3 (GoldSrc)"
+magic = ["57414433"]
+extensions = [".wad"]
+endian = "little"
+
+[signature."wbfs_disc_container"]
+name = "WBFS disc container"
+magic = ["57424653"]
+extensions = [".wbf1", ".wbf9", ".wbfs"]
+platforms = ["Nintendo Wii"]
+cpu = "ppc32"
+
+[signature."wia_and_rvz"]
+name = "WIA and RVZ"
+magic = ["57494101", "52565a01"]
+extensions = [".rvz", ".wia"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."woff_web_open_font_format_1_0"]
+name = "WOFF (Web Open Font Format 1.0)"
+magic = ["774f4646"]
+extensions = [".woff"]
+endian = "big"
+
+[signature."woff2"]
+name = "WOFF2"
+magic = ["774f4632"]
+extensions = [".woff2"]
+endian = "big"
+
+[signature."woz_disk_image"]
+name = "WOZ disk image"
+magic = ["574f5a32ff0a0d0a"]
+extensions = [".woz"]
+platforms = ["Apple II"]
+cpu = "6502"
+
+[signature."webassembly_binary_format"]
+name = "WebAssembly binary format"
+magic = ["0061736d", "01000000", "0d000100"]
+extensions = [".wasm", ".wat"]
+
+[signature."webp"]
+name = "WebP"
+magic = ["52494646", "57454250"]
+extensions = [".webp"]
+endian = "little"
+
+[signature."wix_burn_bundle"]
+name = "WiX Burn bundle"
+magic = ["0043f100"]
+extensions = [".exe"]
+endian = "little"
+
+[signature."wii_ciso_dolphin"]
+name = "Wii CISO (Dolphin)"
+magic = ["4349534f"]
+extensions = [".ciso"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+endian = "little"
+cpu = "ppc32"
+
+[signature."winrt_metadata_winmd"]
+name = "WinRT metadata (WinMD)"
+magic = ["42534a42"]
+extensions = [".winmd"]
+endian = "little"
+
+[signature."windows_dialog_template_resource_rt_dialog"]
+name = "Windows dialog template resource (RT DIALOG)"
+magic = ["0100ffff"]
+platforms = ["Windows"]
+endian = "little"
+cpu = "x86_64"
+
+[signature."windows_kernel_crash_dump"]
+name = "Windows kernel crash dump"
+magic = ["5041474544554d50", "5041474544553634"]
+extensions = [".dmp", ".dmp"]
+endian = "little"
+
+[signature."xar_archive"]
+name = "XAR archive"
+magic = ["78617221"]
+extensions = [".pkg", ".safariextz", ".xar"]
+
+[signature."xci"]
+name = "XCI"
+magic = ["48454144"]
+extensions = [".xci"]
+endian = "little"
+
+[signature."xz"]
+name = "XZ"
+magic = ["fd377a585a00"]
+extensions = [".txz", ".xz"]
+
+[signature."xamarin_and_net_for_android_assembly_store"]
+name = "Xamarin and .NET for Android assembly store"
+magic = ["58414241", "58414c5a"]
+extensions = [".blob", ".so"]
+endian = "little"
+
+[signature."yay0"]
+name = "Yay0"
+magic = ["59617930"]
+extensions = [".szp", ".yay0"]
+platforms = ["Nintendo 64", "Nintendo GameCube"]
+endian = "big"
+cpu = "mips64"
+
+[signature."yaz0"]
+name = "Yaz0"
+magic = ["59617a30"]
+extensions = [".carc", ".szs", ".yaz0"]
+platforms = ["Nintendo 64", "Nintendo GameCube"]
+endian = "big"
+cpu = "mips64"
+
+[signature."zip"]
+name = "ZIP"
+magic = ["504b0304", "504b0506"]
+extensions = [".apk", ".ipa", ".jar", ".msix", ".pt", ".zip"]
+
+[signature."zx_spectrum_tap_and_tzx_tape_images"]
+name = "ZX Spectrum TAP and TZX tape images"
+magic = ["5a5854617065211a"]
+extensions = [".cdt", ".tap", ".tzx"]
+platforms = ["Amstrad CPC", "ZX Spectrum"]
+cpu = "z80"
+
+[signature."zstandard"]
+name = "Zstandard"
+magic = ["28b52ffd", "5f2a4d18", "37a430ec"]
+extensions = [".pkg", ".tar", ".tzst", ".zst", ".zstd"]
+
+[signature."psx_exe"]
+name = "PS-X EXE"
+magic = ["50582d5820455845"]
+extensions = [".exe"]
+platforms = ["PlayStation"]
+endian = "little"
+cpu = "mips32"
+
+[signature."psp_pbp"]
+name = "PBP (PSP EBOOT)"
+magic = ["00504250"]
+extensions = [".pbp"]
+platforms = ["PlayStation Portable"]
+endian = "little"
+cpu = "mips32_allegrex"
+
+[signature."psp_prx"]
+name = "PRX (PSP module)"
+magic = ["7e505350"]
+extensions = [".prx"]
+platforms = ["PlayStation Portable"]
+endian = "little"
+cpu = "mips32_allegrex"
+
+[signature."ps3_self"]
+name = "SCE SELF"
+magic = ["53434500"]
+extensions = [".self", ".sprx", ".eboot"]
+platforms = ["PlayStation 3"]
+endian = "big"
+cpu = "ppc64"
+
+[signature."xbox_xbe"]
+name = "XBE (Xbox executable)"
+magic = ["58424548"]
+extensions = [".xbe"]
+platforms = ["Xbox"]
+endian = "little"
+cpu = "x86_32"
+
+[signature."wii_wad"]
+name = "Wii WAD"
+magic = ["00010000"]
+extensions = [".wad"]
+platforms = ["Nintendo Wii"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."gcm_wii_disc"]
+name = "GameCube/Wii disc"
+magic = ["5d1c9ea3", "3725a2cb"]
+extensions = [".iso", ".wbfs", ".gcm"]
+platforms = ["Nintendo GameCube", "Nintendo Wii"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."n64_z64"]
+name = "Nintendo 64 z64"
+magic = ["80371240"]
+extensions = [".z64"]
+platforms = ["Nintendo 64"]
+endian = "big"
+cpu = "mips64"
+
+[signature."n64_v64"]
+name = "Nintendo 64 v64"
+magic = ["37804012"]
+extensions = [".v64"]
+platforms = ["Nintendo 64"]
+endian = "little"
+cpu = "mips64"
+
+[signature."n64_n64"]
+name = "Nintendo 64 n64"
+magic = ["40123780"]
+extensions = [".n64"]
+platforms = ["Nintendo 64"]
+endian = "little"
+cpu = "mips64"
+
+[signature."nes_ines"]
+name = "iNES ROM"
+magic = ["4e45531a"]
+extensions = [".nes"]
+platforms = ["Nintendo Entertainment System"]
+endian = "little"
+cpu = "6502"
+
+[signature."gba_rom"]
+name = "Game Boy Advance ROM"
+magic = ["000000ea", "000000ff"]
+extensions = [".gba"]
+platforms = ["Game Boy Advance"]
+endian = "little"
+cpu = "arm32"
+
+[signature."nds_rom"]
+name = "Nintendo DS ROM"
+magic = ["0000002e"]
+extensions = [".nds"]
+platforms = ["Nintendo DS"]
+endian = "little"
+cpu = "arm32"
+
+[signature."cia"]
+name = "Nintendo 3DS CIA"
+magic = ["00000000"]
+extensions = [".cia"]
+platforms = ["Nintendo 3DS"]
+endian = "little"
+cpu = "arm32"
+
+[signature."switch_nca"]
+name = "Switch NCA"
+magic = ["4e434133", "4e434132"]
+extensions = [".nca"]
+platforms = ["Nintendo Switch"]
+endian = "little"
+cpu = "arm64"
+
+[signature."switch_pfs0"]
+name = "Switch PFS0/NSP"
+magic = ["50465330"]
+extensions = [".nsp", ".pfs0"]
+platforms = ["Nintendo Switch"]
+endian = "little"
+cpu = "arm64"
+
+[signature."switch_xci"]
+name = "Switch XCI"
+magic = ["48454144"]
+extensions = [".xci"]
+platforms = ["Nintendo Switch"]
+endian = "little"
+cpu = "arm64"
+
+[signature."wiiu_rpx"]
+name = "Wii U RPX"
+magic = ["7f454c46"]
+extensions = [".rpx", ".rpl"]
+platforms = ["Nintendo Wii U"]
+endian = "big"
+cpu = "ppc32"
+
+[signature."ps2_elf"]
+name = "PS2 EE ELF"
+magic = ["7f454c46"]
+extensions = [".elf"]
+platforms = ["PlayStation 2"]
+endian = "little"
+cpu = "mips64_r5900"
+
+[signature."pyinstaller"]
+name = "PyInstaller CArchive"
+magic = ["4d45490c0b0a0b0e"]
+platforms = ["Windows", "Linux", "MacOS"]
+endian = "little"
+cpu = "x86_64"
+
+[signature."upx"]
+name = "UPX packed"
+magic = ["55505821"]
+platforms = ["Windows", "Linux", "MacOS"]
+endian = "little"
+cpu = "x86_64"
+
+[signature."hermes_hbc"]
+name = "Hermes bytecode"
+magic = ["c61fbc03"]
+extensions = [".hbc"]
+platforms = ["Android", "iOS"]
+endian = "little"
+cpu = "arm64"
+
+[signature."dart_snapshot"]
+name = "Dart AOT snapshot"
+magic = ["f5f5dcdc"]
+platforms = ["Android", "iOS"]
+endian = "little"
+cpu = "arm64"
+
+[signature."il2cpp_metadata"]
+name = "Unity IL2CPP global-metadata"
+magic = ["00000000"]
+extensions = [".dat"]
+platforms = ["Android", "iOS", "Windows"]
+endian = "little"
+cpu = "arm32"
+
+[signature."wasm"]
+name = "WebAssembly"
+magic = ["0061736d"]
+extensions = [".wasm"]
+endian = "little"
+cpu = "wasm"
+[signature."doom_wad"]
+name = "Doom WAD"
+magic = ["49574144", "50574144"]
+extensions = [".wad"]
+platforms = ["DOS"]
+
+[signature."quake_pak"]
+name = "Quake PAK"
+magic = ["5041434b"]
+extensions = [".pak"]
+platforms = ["DOS", "Windows", "Linux"]
+
+[signature."sarc_archive"]
+name = "SARC archive"
+magic = ["53415243"]
+extensions = [".sarc", ".arc"]
+platforms = ["Nintendo Wii U", "Nintendo 3DS", "Nintendo Switch"]
+
+[signature."yaz0_compressed"]
+name = "Yaz0 compression"
+magic = ["59617a30"]
+extensions = [".sz", ".yaz0"]
+platforms = ["Nintendo Wii", "Nintendo GameCube", "Nintendo 64"]
+
+[signature."unity_fs"]
+name = "Unity AssetBundle (UnityFS)"
+magic = ["556e6974794653"]
+extensions = [".bundle", ".unity3d"]
+platforms = ["Windows", "Android", "iOS"]
+
+[signature."valve_vpk"]
+name = "Valve VPK"
+magic = ["534641504d4954"]
+extensions = [".vpk"]
+platforms = ["Windows", "Linux"]
