@@ -98,13 +98,6 @@ pub fn meta_map(conn: &Connection) -> Map<String, Value> {
     m
 }
 
-pub fn parse_meta_list(raw: Option<String>) -> Vec<String> {
-    match raw {
-        Some(s) => serde_json::from_str::<Vec<String>>(&s).unwrap_or_default(),
-        None => Vec::new(),
-    }
-}
-
 pub fn claim_add(
     conn: &Connection,
     status: &str,

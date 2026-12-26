@@ -302,7 +302,7 @@ pub fn detect(target: &Path) -> Detection {
     let mut header: Option<Value> = None;
     let mut signatures: Vec<Value> = Vec::new();
 
-    let (kind, module, magic_hex, head_bytes) = if target.is_dir() {
+    let (kind, module, magic_hex, _head_bytes) = if target.is_dir() {
         let mut names = std::collections::HashSet::new();
         let mut sample_paths: Vec<String> = Vec::new();
         let mut count = 0usize;

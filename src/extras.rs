@@ -4,7 +4,7 @@ use crate::db::*;
 use crate::unpack::run_tool;
 use goblin::elf::Elf;
 use rusqlite::params;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -943,7 +943,7 @@ pub fn run_autopilot(ws: &Path, compiler: Option<&str>, flags_csv: Option<&str>,
     let mut twins = 0usize;
     let verified: HashMap<String, Value> = matches.iter()
         .filter_map(|m| m["addr"].as_str().map(|a| (a.to_string(), m.clone()))).collect();
-    for (key, group) in &by_bytes {
+    for (_key, group) in &by_bytes {
         if group.len() < 2 { continue; }
         let first = verified.get(&format!("0x{:x}", group[0].1));
         if let Some(src_match) = first {

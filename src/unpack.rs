@@ -1,16 +1,10 @@
-use crate::core::{inside, sha256_bytes};
+use crate::core::inside;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-pub struct UnpackResult {
-    pub actions: Vec<Value>,
-    pub errors: Vec<String>,
-    pub sourcemap_files: usize,
-}
 
 pub fn extract_zip(zip_path: &Path, out_dir: &Path) -> Result<usize, String> {
     let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
@@ -383,7 +377,7 @@ pub fn decompress_yaz0(data: &[u8]) -> Option<Vec<u8>> {
                 let b2 = *data.get(src+1)? as usize;
                 src += 2;
                 let dist = (((b1 & 0x0f) << 8) | b2) + 1;
-                let len = match (b1 >> 4) {
+                let len = match b1 >> 4 {
                     0 => 18 + (data.get(src)? & 0xff) as usize,
                     n => (n as usize) + 2,
                 };
@@ -426,11 +420,10 @@ pub fn extract_swf(data: &[u8], out_dir: &Path) -> Value {
             Err(e) => return json!({"ok": false, "error": format!("ZWS lzma: {}", e)}),
         }
     };
-    let mut p = 0usize;
     if body.len() < 7 { return json!({"ok": false, "error": "short SWF body"}); }
     let nbits = (body[0] >> 3) as usize;
     let rect_bytes = (5 + 4 * nbits + 7) / 8;
-    p = rect_bytes + 4;
+    let mut p = rect_bytes + 4;
     let mut tag_counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let mut strings: Vec<String> = Vec::new();
     let mut tag_index: Vec<Value> = Vec::new();
@@ -515,8 +508,4 @@ pub fn collect_candidates(target: &Path) -> Vec<PathBuf> {
     out.sort();
     out.truncate(10000);
     out
-}
-
-pub fn sha_of(path: &Path) -> String {
-    sha256_bytes(&fs::read(path).unwrap_or_default())
 }

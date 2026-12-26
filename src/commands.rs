@@ -26,7 +26,7 @@ fn text_exts() -> HashSet<String> {
 
 fn read_head(path: &Path, max: usize) -> Vec<u8> {
     let mut buf = Vec::new();
-    if let Ok(mut f) = fs::File::open(path) {
+    if let Ok(f) = fs::File::open(path) {
         let _ = f.take(max as u64).read_to_end(&mut buf);
     }
     buf

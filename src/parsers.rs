@@ -36,7 +36,7 @@ impl Parsed {
     }
 }
 
-pub fn parse_native(path: &Path, rel: &str, data: &[u8], include_strings: bool) -> Parsed {
+pub fn parse_native(_path: &Path, rel: &str, data: &[u8], include_strings: bool) -> Parsed {
     let mut out = Parsed::new();
     if data.starts_with(b"\x7fELF") {
         if let Ok(elf) = Elf::parse(data) {
@@ -382,20 +382,6 @@ impl<'a> MarshalReader<'a> {
         let _ = idx;
         res
     }
-    fn code_objects(&mut self, out: &mut Parsed, rel: &str, depth: usize) {
-        if depth > 6 || self.pos >= self.data.len() { return; }
-        let t = self.data[self.pos] as char;
-        if t == 'c' {
-            let start = self.pos;
-            let s = self.value(0);
-            if let Some(name) = s {
-                out.sym(rel, &name, &format!("char:{}", start), 0, "pyc_code");
-            }
-        } else {
-            // scan forward for next code object marker
-            let _ = self.value(0);
-        }
-    }
 }
 
 pub fn parse_pyc(data: &[u8], rel: &str) -> Parsed {
@@ -446,7 +432,7 @@ pub fn extract_pyz(data: &[u8], out_dir: &Path, pymaj: u32, pymin: u32) -> usize
 }
 
 pub fn import_ghidra_jsonl(conn: &Connection, path: &Path, rel: &str) -> (usize, usize, usize) {
-    let mut s = 0usize; let mut e = 0usize; let mut st = 0usize;
+    let mut e = 0usize;
     let Ok(text) = fs::read_to_string(path) else { return (0, 0, 0) };
     let mut syms = Vec::new();
     let mut edges = Vec::new();
@@ -469,7 +455,7 @@ pub fn import_ghidra_jsonl(conn: &Connection, path: &Path, rel: &str) -> (usize,
             if let Some(t) = x.as_str() { strings.push((rel.to_string(), format!("{}@{}", name, addr), t.chars().take(1000).collect::<String>())); }
         }
     }
-    s = syms.len();
+    let s = syms.len();
     let _ = conn.execute_batch("BEGIN");
     for row in &syms {
         let _ = conn.execute("INSERT INTO symbols(artifact,name,stem,addr,size,kind) VALUES(?1,?2,?3,?4,?5,?6)",
@@ -487,7 +473,7 @@ pub fn import_ghidra_jsonl(conn: &Connection, path: &Path, rel: &str) -> (usize,
         let _ = conn.execute("INSERT INTO strings_fts(artifact,loc,text) VALUES(?1,?2,?3)",
             rusqlite::params![row.0, row.1, row.2]);
     }
-    st = strings.len();
+    let st = strings.len();
     let _ = conn.execute_batch("COMMIT");
     set_meta(conn, "ghidra_jsonl_imported", "1");
     (s, e, st)
