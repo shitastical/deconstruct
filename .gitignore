@@ -2,3 +2,5 @@
 /.commandcode/
 /CivilizationV.exe
 *.swp
+__pycache__/
+*.pyc
