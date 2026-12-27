@@ -97,6 +97,7 @@ Reproduce with `python3 bench/run.py` (includes the CivilizationV.exe assertions
 `analyze <target> [--no-autopilot]` — the one-command entry point.
 `website <url>` — fetch HTML + linked JS/JSON/CSS/maps/wasm, index, contract, and structured API reconstruction (`project/api_spec.json`: API calls with methods/paths, URLs, GraphQL ops, auth hints, streaming/SSE detection, evidence `file:line`).
 `difftest <ws> <addr> <c_file> [--args N]` — deterministic differential execution: emulates the original x86-32 function with Unicorn and compares EAX against a compiled x86-64 C candidate across randomized inputs.
+`translate <ws>` — batch deterministic x86-32 → x86-64 semantic lifting: translates leaf functions to C expressions, compiles them as x64 in one shared object, and keeps only functions proven equivalent to original bytes by Unicorn over 20 input vectors (`port64/verified/`).
 `probe <target>` — single-call metadata/strings without creating a workspace.
 `triage` / `unpack` / `index` / `query` / `slice` / `xref` / `decompile` / `diff` / `claim` / `status` — indexed inspection and evidence ledger.
 `funcs <ws>` / `autopilot <ws>` / `flags <ws> <file.c> <target_hex>` / `twins <ws>` / `objdiff <ws> <a> <sym_a> <b> <sym_b>` — deterministic decomp/recomp primitives.

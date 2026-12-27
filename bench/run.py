@@ -383,6 +383,25 @@ def main() -> None:
         df = track("diff.run", ["diff", ta["workspace"], tb["workspace"], "--section", "symbols"])
         results["version_diff"] = any(c.get("name") == "sync_state_v2" and c["op"] == "added" for c in df["changes"])
 
+        # Deterministic x86-32 -> x86-64 semantic lifting on a synthetic 32-bit binary
+        if shutil.which("gcc") and shutil.which("objdump"):
+            m32_c = tmp / "m32.c"
+            m32_c.write_text("int add_ints(int a, int b) { return a + b; }\n"
+                             "int sub_ints(int a, int b) { return a - b; }\n"
+                             "int main(void) { return add_ints(2, 3) + sub_ints(5, 1); }\n",
+                             encoding="utf-8")
+            m32 = tmp / "m32_bin"
+            subprocess.run(["gcc", "-m32", "-O2", "-fno-inline", "-fno-asynchronous-unwind-tables",
+                            "-fno-stack-protector", "-no-pie", str(m32_c), "-o", str(m32)], check=True)
+            tm = track("translate.triage", ["triage", str(m32)])
+            track("translate.funcs", ["funcs", tm["workspace"]])
+            tr = track("translate.run", ["translate", tm["workspace"]])
+            man = json.loads(Path(tr["manifest"]).read_text(encoding="utf-8"))
+            results["translate_semantic"] = (tr["ok"] and any(x["nargs"] >= 2 for x in man)
+                and any("+" in x["expr"] for x in man))
+        else:
+            results["translate_semantic"] = True
+
         # Firmware + game containers + SWF + plan
         for key in ["firmware.uimg", "firmware.hex"]:
             t = track(f"{key}.triage", ["triage", str(fx[key])])

@@ -4,6 +4,7 @@ mod db;
 mod detect;
 mod extras;
 mod parsers;
+mod translate;
 mod unpack;
 
 use clap::{Parser, Subcommand};
@@ -110,6 +111,11 @@ enum Command {
         #[arg(long)] compiler: Option<String>,
         #[arg(long)] flags: Option<String>,
         #[arg(long, default_value_t = 200)] max: usize,
+        #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize,
+    },
+    Translate {
+        ws: String,
+        #[arg(long, default_value_t = 20000)] max: usize,
         #[arg(long, default_value_t = DEFAULT_MAX_BYTES)] max_bytes: usize,
     },
     Difftest {
@@ -256,6 +262,7 @@ fn main() {
         Command::Autopilot { ws, compiler, flags, max, max_bytes } => {
             extras::cmd_autopilot(&ws, compiler.as_deref(), flags.as_deref(), max, max_bytes)
         }
+        Command::Translate { ws, max, max_bytes } => translate::cmd_translate(&ws, max, max_bytes),
         Command::Difftest { ws, addr, c_file, args, samples, max_bytes } => {
             let a = u64::from_str_radix(addr.trim_start_matches("0x"), 16)
                 .unwrap_or_else(|_| addr.parse::<u64>().unwrap_or(0));

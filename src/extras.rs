@@ -1157,7 +1157,7 @@ pub fn run_funcs(ws: &Path, force: bool) -> Value {
     let text = String::from_utf8_lossy(&res.stdout);
     let hdr_rx = regex::Regex::new(r"^([0-9a-fA-F]+)\s+<([^>]+)>:\s*$").unwrap();
     let ins_rx = regex::Regex::new(r"^\s*([0-9a-fA-F]+):\s+((?:[0-9a-fA-F]{2}\s+)+)\s*(\S+)?").unwrap();
-    let call_rx = regex::Regex::new(r"\bcall\w*\s+0x([0-9a-fA-F]+)").unwrap();
+    let call_rx = regex::Regex::new(r"(?i)\bcall\w*\s+(?:0x)?([0-9a-fA-F]{4,16})\b").unwrap();
     let mut call_targets: HashSet<u64> = HashSet::new();
     let mut insns: Vec<(u64, String, String)> = Vec::new();
     let mut current_label = String::new();
@@ -1190,7 +1190,8 @@ pub fn run_funcs(ws: &Path, force: bool) -> Value {
     let mut entries: Vec<(String, u64, String)> = Vec::new();
     let mut cur: Option<(String, u64, String)> = None;
     for (addr, bytes, mnem) in &insns {
-        if mnem.starts_with("int3") || mnem.starts_with("nop") {
+        if mnem.starts_with("int3") || mnem.starts_with("nop") || mnem.starts_with("xchg")
+            || mnem.starts_with("nopw") || mnem.starts_with("data16") || mnem.starts_with("cs") {
             if let Some(prev) = cur.take() { if !prev.2.is_empty() { entries.push(prev); } }
             continue;
         }

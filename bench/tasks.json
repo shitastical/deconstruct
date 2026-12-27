@@ -17,7 +17,7 @@
     "decompile_cmd", "patch_cmd", "hex_cmd", "bytes_cmd", "match_cmd",
     "brute_cmd", "scan_cmd", "hook_cmd", "solve_cmd", "autopilot_free_functions",
     "flags_cmd", "twins_cmd", "objdiff_cmd", "real_pe_windows", "portcheck_lift",
-    "difftest_semantic", "firmware.uimg", "firmware.hex",
+    "difftest_semantic", "translate_semantic", "firmware.uimg", "firmware.hex",
     "status_cmd", "website"
   ]
 }
